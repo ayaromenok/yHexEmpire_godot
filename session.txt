@@ -1,5 +1,6 @@
 create a Civ6 like 4A turn-based strategic game. use default godot project in current directory for implementation
 
-|                  commit                  |   pp   |   tg   | time |  t/s |
-|------------------------------------------|--------|--------|------|------|
-| bb71fbc1959e943c913d902ad7edb268df91d9b2 | 145849 | 149727 | 6436 | 45.92|
+|  commit  |   pp   |   tg   | time |  t/s  |
+|----------|--------|--------|------|-------|
+| bb71fbc1 | 145849 | 149727 | 6436 | 45.92 |
+| 0f01b70a |  50071 |  32778 | 1157 | 71.60 |
