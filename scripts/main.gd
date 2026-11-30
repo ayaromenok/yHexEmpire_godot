@@ -14,6 +14,7 @@ const BAD := Color(0.90, 0.32, 0.28)
 const MapView = preload("res://scripts/map_view.gd")
 var map_view: MapView
 var ui_canvas: Control
+var exit_button: Button
 var top_left_label: Label
 var top_center_label: Label
 var end_turn_button: Button
@@ -69,11 +70,20 @@ func _build_ui() -> void:
 	top_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_canvas.add_child(top_edge)
 
+	exit_button = _make_button("Exit", 72, 38, PANEL_ALT, TEXT_DIM)
+	exit_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	exit_button.offset_left = 10
+	exit_button.offset_top = 9
+	exit_button.offset_right = 82
+	exit_button.offset_bottom = 47
+	exit_button.pressed.connect(_on_exit_pressed)
+	ui_canvas.add_child(exit_button)
+
 	top_left_label = Label.new()
 	top_left_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	top_left_label.offset_left = 18
+	top_left_label.offset_left = 92
 	top_left_label.offset_top = 14
-	top_left_label.offset_right = 320
+	top_left_label.offset_right = 360
 	top_left_label.offset_bottom = 46
 	top_left_label.add_theme_font_size_override("font_size", 20)
 	top_left_label.add_theme_color_override("font_color", GOLD)
@@ -700,6 +710,14 @@ func _on_end_turn_pressed() -> void:
 
 func _on_founding_toggled() -> void:
 	Game.toggle_founding_mode()
+
+func _on_exit_pressed() -> void:
+	get_tree().quit()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			_on_end_turn_pressed()
 
 func _on_restart_pressed() -> void:
 	Game.init_game()

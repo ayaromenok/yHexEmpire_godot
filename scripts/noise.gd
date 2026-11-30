@@ -3,10 +3,13 @@
 static var _seed := 0
 
 static func init(seed_value: int) -> void:
-	_seed = seed_value
+	# Keep the seed small so that products below can't overflow 64-bit ints.
+	_seed = ((seed_value % 1000000000) + 1000000000) % 1000000000
 
 static func _hash(ix: int, iy: int) -> float:
 	var h := (ix * 374761393 + iy * 668265263 + _seed * 2246822519) % 2147483647
+	if h < 0:
+		h += 2147483647
 	h = (h * 1103515245 + 12345) % 2147483647
 	return float(h) / 2147483647.0
 

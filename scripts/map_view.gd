@@ -134,7 +134,7 @@ func _draw() -> void:
 		var radius := size * zoom
 		var pts := PackedVector2Array()
 		for i in range(6):
-			var angle := deg_to_rad(60.0 * i)
+			var angle := deg_to_rad(30.0 + 60.0 * i)
 			var ps := center + Vector2(cos(angle), sin(angle)) * radius
 			# inset slightly
 			ps = center + (ps - center) * 0.955
@@ -177,7 +177,7 @@ func _draw() -> void:
 			var radius := size * zoom
 			var pts := PackedVector2Array()
 			for i in range(6):
-				var angle := deg_to_rad(60.0 * i)
+				var angle := deg_to_rad(30.0 + 60.0 * i)
 				var ps := center + (Vector2(cos(angle), sin(angle)) * radius) * 0.96
 				pts.append(ps)
 			draw_polygon(pts, PackedColorArray([Color(0.02, 0.025, 0.05, 0.62)]))
@@ -187,7 +187,7 @@ func _draw() -> void:
 			var radius2 := size * zoom
 			var pts2 := PackedVector2Array()
 			for i in range(6):
-				var angle := deg_to_rad(60.0 * i)
+				var angle := deg_to_rad(30.0 + 60.0 * i)
 				var ps := center2 + (Vector2(cos(angle), sin(angle)) * radius2) * 0.96
 				pts2.append(ps)
 			draw_polygon(pts2, PackedColorArray([Color(0.0, 0.0, 0.02, 0.96)]))
@@ -199,7 +199,7 @@ func _draw() -> void:
 		var radius3 := size * zoom * 1.02
 		var pts3 := PackedVector2Array()
 		for i in range(6):
-			var angle := deg_to_rad(60.0 * i)
+			var angle := deg_to_rad(30.0 + 60.0 * i)
 			var ps := center3 + Vector2(cos(angle), sin(angle)) * radius3
 			pts3.append(ps)
 		draw_polyline(pts3, Color(1.0, 0.85, 0.35, 0.95), 3.0, true)

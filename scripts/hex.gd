@@ -1,4 +1,4 @@
-## Flat-top hex helpers (axial coordinates).
+## Pointy-top hex helpers (axial coordinates).
 
 const SQ3 := 1.7320508075688772
 

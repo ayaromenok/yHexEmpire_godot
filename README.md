@@ -27,7 +27,8 @@ A Civ6-like 4X turn-based strategic game built with Godot 4 (GDScript).
 - **Click own unit** — select it; highlighted tiles show reachable moves;
   red-outlined targets show attackable enemies
 - **Click enemy unit or city** (while a unit is selected) — attack it
-- **End Turn** — finish your turn (AI runs automatically)
+- **End Turn** — finish your turn (AI runs automatically); bound to the **Enter** key
+- **Exit** — quit the game (top-left corner, left of "HEX EMPIRE")
 - **Found City** — toggle founding mode, then click a valid tile
 - **Restart** — new game (new seed)
 

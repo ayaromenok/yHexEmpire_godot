@@ -100,7 +100,7 @@ var city_counter := 1
 # =====================================================================
 func init_game(new_seed := -1) -> void:
 	if new_seed < 0:
-		new_seed = randi()
+		new_seed = randi() % 1000000000
 	seed = new_seed
 	NoiseUtil.init(seed)
 	turn_number = 1
@@ -153,6 +153,18 @@ func init_game(new_seed := -1) -> void:
 		if t.terrain == WATER or t.terrain == MOUNTAIN:
 			continue
 		playable.append(key)
+	# Safety net: if the seed produced (nearly) nothing playable, carve a
+	# grassland hub at the center so spawn selection can never crash.
+	if playable.size() < 4:
+		for key in tiles:
+			var t = tiles[key]
+			if HexUtil.distance(Vector2i(0, 0), key) <= 6:
+				t.terrain = GRASS
+		playable.clear()
+		for key in tiles:
+			var t2 = tiles[key]
+			if t2.terrain != WATER and t2.terrain != MOUNTAIN:
+				playable.append(key)
 	var chosen: Array[Vector2i] = []
 	while chosen.size() < 4:
 		var best: Vector2i = Vector2i(0, 0)
