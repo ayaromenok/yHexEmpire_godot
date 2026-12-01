@@ -61,7 +61,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_emit_click(event.position)
 			_dragging = false
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var delta: float = event.factor
+			# factor is not reliable for wheel events; derive direction from button_index
+			var delta: float = 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
 			var factor: float = 1.0 + (delta * 0.12)
 			var new_zoom: float = clamp(zoom * factor, 0.3, 3.0)
 			_apply_zoom(new_zoom, event.position)
