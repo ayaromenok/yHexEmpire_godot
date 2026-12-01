@@ -50,8 +50,9 @@ func screen_to_world(p: Vector2) -> Vector2:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if event.pressed:
 			_press_pos = event.position
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_press_time = Time.get_ticks_msec()
 			_dragging = false
 		elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
@@ -59,12 +60,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if dist < 8.0:
 				_emit_click(event.position)
 			_dragging = false
-	elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var delta: float = event.factor
 			var factor: float = 1.0 + (delta * 0.12)
 			var new_zoom: float = clamp(zoom * factor, 0.3, 3.0)
 			_apply_zoom(new_zoom, event.position)
-	elif event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed:
+		elif event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed:
 			_dragging = false  # middle button: just pan
 	if event is InputEventMouseMotion:
 		_emit_hover(event.position)
