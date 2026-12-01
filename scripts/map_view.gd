@@ -217,6 +217,29 @@ func _draw() -> void:
 			pts3.append(ps)
 		draw_polyline(pts3, Color(1.0, 0.85, 0.35, 0.95), 3.0, true)
 
+	# move-plan: highlight target tile + draw path polyline
+	if selected_unit != null:
+		var mt = selected_unit.get("move_target", null)
+		if mt != null and Game.tiles.has(mt):
+			var tw := HexUtil.hex_to_pixel(mt.x, mt.y, size)
+			var tc := world_to_screen(tw)
+			var radius4 := size * zoom * 0.92
+			var pts4 := PackedVector2Array()
+			for i in range(6):
+				var angle := deg_to_rad(30.0 + 60.0 * i)
+				var ps4 := tc + Vector2(cos(angle), sin(angle)) * radius4
+				ps4 = tc + (ps4 - tc) * 0.94
+				pts4.append(ps4)
+			draw_polyline(pts4, Color(0.35, 0.9, 0.95, 0.95), 2.5, true)
+			var path := Game._unit_move_path(selected_unit, mt)
+			if not path.is_empty():
+				var pts5 := PackedVector2Array()
+				var uc := world_to_screen(HexUtil.hex_to_pixel(selected_unit.q, selected_unit.r, size))
+				pts5.append(uc)
+				for step in path:
+					pts5.append(world_to_screen(HexUtil.hex_to_pixel(step.x, step.y, size)))
+				draw_polyline(pts5, Color(0.35, 0.9, 0.95, 0.8), 3.0, false)
+
 	# cities
 	for p in Game.players:
 		if not p.alive:

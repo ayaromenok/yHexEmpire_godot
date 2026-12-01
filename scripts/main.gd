@@ -689,6 +689,15 @@ func _build_unit_panel(sel: Dictionary) -> void:
 	terrain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	selected_box.add_child(terrain_label)
 
+	var mt = unit.get("move_target", null)
+	if mt != null:
+		var heading = Label.new()
+		heading.add_theme_font_size_override("font_size", 13)
+		heading.add_theme_color_override("font_color", Color(0.35, 0.9, 0.95))
+		heading.text = "➤ Heading to (%d,%d)" % [mt.x, mt.y]
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		selected_box.add_child(heading)
+
 func _build_city_panel(sel: Dictionary) -> void:
 	var city = Game.city_by_id(sel.get("id", -1))
 	if city == null:
@@ -886,6 +895,17 @@ func _on_tile_clicked(coords: Vector2i) -> void:
 		if reach.has(coords):
 			Game.move_unit(sel_unit, coords)
 			Game.selection = {"kind": "unit", "id": sel_unit.id, "player": player.id, "q": coords.x, "r": coords.y}
+			Game.state_changed.emit()
+			return
+		# move plan: head to selected tile over multiple turns
+		var dest_occupied := Game.unit_at(coords.x, coords.y) != null or Game.city_at(coords.x, coords.y) != null
+		if not dest_occupied:
+			if coords == Vector2i(sel_unit.q, sel_unit.r):
+				Game.clear_move_target(sel_unit)
+			else:
+				Game.set_move_target(sel_unit, coords)
+				Game.walk_unit_toward_target(sel_unit)
+			Game.selection = {"kind": "unit", "id": sel_unit.id, "player": player.id, "q": sel_unit.q, "r": sel_unit.r}
 			Game.state_changed.emit()
 			return
 	# reselect

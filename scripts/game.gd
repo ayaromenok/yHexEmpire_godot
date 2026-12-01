@@ -531,6 +531,97 @@ func move_unit(unit: Dictionary, dest: Vector2i) -> bool:
 	state_changed.emit()
 	return true
 
+# =====================================================================
+# Multi-turn move plans
+# =====================================================================
+func _unit_move_path(unit: Dictionary, target: Vector2i) -> Array:
+	var start := Vector2i(unit.q, unit.r)
+	if start == target or not tiles.has(target):
+		return []
+	var dist := {start: 0}
+	var parent := {}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		var cur_dist: int = dist[cur]
+		for nb in HexUtil.neighbors(cur):
+			var t = tiles.get(nb)
+			if t == null or t.terrain == WATER or t.terrain == MOUNTAIN:
+				continue
+			if unit_at(nb.x, nb.y) != null:
+				continue
+			var new_dist: int = cur_dist + MOVE_COST[t.terrain]
+			if dist.has(nb) and dist[nb] <= new_dist:
+				continue
+			dist[nb] = new_dist
+			parent[nb] = cur
+			queue.append(nb)
+	if not dist.has(target):
+		return []
+	var path := []
+	var cur2: Vector2i = target
+	while cur2 != start:
+		path.append(cur2)
+		if not parent.has(cur2):
+			return []
+		cur2 = parent[cur2]
+	path.reverse()
+	return path
+
+func set_move_target(unit: Dictionary, target: Vector2i) -> void:
+	if unit == null or not tiles.has(target):
+		return
+	unit.move_target = target
+
+func clear_move_target(unit: Dictionary) -> void:
+	if unit == null:
+		return
+	unit.move_target = null
+
+func walk_unit_toward_target(unit: Dictionary) -> bool:
+	var target = unit.get("move_target", null)
+	if target == null:
+		return false
+	if not tiles.has(target):
+		unit.move_target = null
+		return false
+	var start := Vector2i(unit.q, unit.r)
+	if start == target:
+		unit.move_target = null
+		return false
+	var path := _unit_move_path(unit, target)
+	if path.is_empty():
+		return false
+	var moved := false
+	for step in path:
+		if Vector2i(unit.q, unit.r) == target:
+			break
+		var t = tiles.get(step)
+		var cost: int = MOVE_COST[t.terrain]
+		if cost > unit.moves_left:
+			break
+		unit.q = step.x
+		unit.r = step.y
+		unit.moves_left -= cost
+		moved = true
+	if Vector2i(unit.q, unit.r) == target:
+		unit.move_target = null
+	if moved:
+		update_fog()
+	return moved
+
+func execute_move_plans(player: Dictionary) -> void:
+	var changed := false
+	for u in player.units:
+		if u.get("move_target", null) == null:
+			continue
+		if walk_unit_toward_target(u):
+			changed = true
+	if changed:
+		state_changed.emit()
+
 func attack_unit(attacker: Dictionary, target: Dictionary) -> bool:
 	if not can_attack(attacker, "unit", target):
 		return false
@@ -792,6 +883,7 @@ func _advance_turn() -> void:
 	_ensure_current_tech(player)
 	_log("— Turn %d: %s —" % [turn_number, player.name])
 	if player.is_human:
+		execute_move_plans(player)
 		state_changed.emit()
 		return
 	await _run_ai(player)
@@ -982,10 +1074,15 @@ func _player_dict(p: Dictionary) -> Dictionary:
 		})
 	var units := []
 	for u in p.units:
+		var mt = u.get("move_target", null)
+		var mt_arr = null
+		if mt != null:
+			mt_arr = [mt.x, mt.y]
 		units.append({
 			"id": u.id, "player": u.player, "q": u.q, "r": u.r,
 			"type": u.type, "hp": u.hp, "max_hp": u.max_hp,
 			"moves_left": u.moves_left, "attacked": u.attacked,
+			"move_target": mt_arr,
 		})
 	return {
 		"id": p.id, "name": p.name,
@@ -1203,6 +1300,8 @@ func _yaml_quote(s: String) -> String:
 	return out
 
 func _yaml_scalar_str(v) -> String:
+	if v == null:
+		return "[]"
 	if v is bool:
 		return "true" if v else "false"
 	if v is int:
@@ -1435,6 +1534,12 @@ func _commit_payload(payload) -> bool:
 		for u in p.get("units", []):
 			if not (u is Dictionary):
 				return false
+			var raw_mt = u.get("move_target", null)
+			var move_target = null
+			if raw_mt is Array and raw_mt.size() == 2:
+				var cand := Vector2i(int(raw_mt[0]), int(raw_mt[1]))
+				if new_tiles.has(cand):
+					move_target = cand
 			units.append({
 				"id": int(u.get("id", 0)), "player": int(u.get("player", 0)),
 				"q": int(u.get("q", 0)), "r": int(u.get("r", 0)),
@@ -1443,6 +1548,7 @@ func _commit_payload(payload) -> bool:
 				"max_hp": int(u.get("max_hp", 10)),
 				"moves_left": int(u.get("moves_left", 0)),
 				"attacked": bool(u.get("attacked", false)),
+				"move_target": move_target,
 			})
 		var techs := []
 		for tname in p.get("techs", []):
