@@ -50,7 +50,44 @@ func _ready() -> void:
 
 func _version_string() -> String:
 	var d := Time.get_datetime_dict_from_system()
-	return "%04d%02d%02d%02d%02d" % [d.year, d.month, d.day, d.hour, d.minute]
+	var ts := "%02d%02d%02d%02d%02d" % [d.year % 100, d.month, d.day, d.hour, d.minute]
+	return "%s-%s" % [ts, _short_git_hash()]
+
+func _short_git_hash() -> String:
+	var f := FileAccess.open("res://.git/HEAD", FileAccess.READ)
+	if f == null:
+		return "unknown"
+	var head := f.get_as_text().strip_edges()
+	f.close()
+	var sha := ""
+	if head.begins_with("ref: "):
+		var ref := head.substr(5).strip_edges()
+		var rf := FileAccess.open("res://.git/" + ref, FileAccess.READ)
+		if rf != null:
+			sha = rf.get_as_text().strip_edges()
+			rf.close()
+		else:
+			# packed refs fallback (refs packed under .git/packed-refs)
+			var pf := FileAccess.open("res://.git/packed-refs", FileAccess.READ)
+			if pf != null:
+				var lines := pf.get_as_text().split("\n")
+				pf.close()
+				for line in lines:
+					var plain := line.strip_edges()
+					if plain.is_empty() or plain.begins_with("#"):
+						continue
+					var parts := plain.split(" ")
+					if parts.size() == 2 and parts[1] == ref:
+						sha = parts[0].strip_edges()
+						break
+	else:
+		# detached HEAD — HEAD itself contains the sha
+		sha = head
+	if sha.length() >= 7:
+		return sha.substr(0, 7)
+	if not sha.is_empty():
+		return sha
+	return "unknown"
 
 # ---------------- scene construction ----------------
 func _build_map_view() -> void:
