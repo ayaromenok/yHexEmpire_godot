@@ -960,3 +960,180 @@ func _log(text: String, flush := true) -> void:
 	log_message.emit(text)
 	if flush:
 		state_changed.emit()
+
+# =====================================================================
+# Save / Load (.heb binary format)
+# =====================================================================
+const HEB_MAGIC := "HEB1"
+const HEB_VERSION := 1
+
+func _tile_dict(t: Dictionary) -> Dictionary:
+	return {
+		"q": t.q, "r": t.r, "terrain": t.terrain, "owner": t.owner,
+		"explored": t.explored, "visible": t.visible, "seed": t.seed,
+	}
+
+func _player_dict(p: Dictionary) -> Dictionary:
+	var cities := []
+	for c in p.cities:
+		cities.append({
+			"id": c.id, "player": c.player, "q": c.q, "r": c.r,
+			"name": c.name, "pop": c.pop, "food_stored": c.food_stored, "hp": c.hp,
+		})
+	var units := []
+	for u in p.units:
+		units.append({
+			"id": u.id, "player": u.player, "q": u.q, "r": u.r,
+			"type": u.type, "hp": u.hp, "max_hp": u.max_hp,
+			"moves_left": u.moves_left, "attacked": u.attacked,
+		})
+	return {
+		"id": p.id, "name": p.name,
+		"color": [p.color.r, p.color.g, p.color.b, p.color.a],
+		"is_human": p.is_human, "alive": p.alive,
+		"cities": cities, "units": units,
+		"techs": p.techs.duplicate(),
+		"science_stored": p.science_stored,
+		"current_tech": p.current_tech,
+		"prod_bank": p.prod_bank,
+		"culture": p.culture,
+	}
+
+func _build_payload() -> Dictionary:
+	var tile_arr := []
+	for key in tiles:
+		tile_arr.append(_tile_dict(tiles[key]))
+	var player_arr := []
+	for p in players:
+		player_arr.append(_player_dict(p))
+	return {
+		"version": HEB_VERSION,
+		"seed": seed,
+		"turn_number": turn_number,
+		"current_index": current_index,
+		"game_over": game_over,
+		"winner_id": winner_id,
+		"unit_counter": unit_counter,
+		"city_counter": city_counter,
+		"log_messages": log_messages.duplicate(),
+		"tiles": tile_arr,
+		"players": player_arr,
+	}
+
+func save_to_file(path: String) -> bool:
+	if path == "":
+		return false
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(HEB_MAGIC)
+	f.store_var(_build_payload())
+	f.close()
+	_log("Game saved to %s" % path.get_file())
+	return true
+
+func load_from_file(path: String) -> bool:
+	if path == "":
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	if magic != HEB_MAGIC:
+		f.close()
+		return false
+	var payload = f.get_var()
+	f.close()
+	if not (payload is Dictionary):
+		return false
+	if int(payload.get("version", -1)) != HEB_VERSION:
+		return false
+	var raw_tiles = payload.get("tiles", null)
+	var raw_players = payload.get("players", null)
+	if not (raw_tiles is Array) or not (raw_players is Array):
+		return false
+	var new_tiles := {}
+	for t in raw_tiles:
+		if not (t is Dictionary):
+			return false
+		var q := int(t.get("q", 0))
+		var r := int(t.get("r", 0))
+		new_tiles[Vector2i(q, r)] = {
+			"q": q, "r": r,
+			"terrain": int(t.get("terrain", 1)),
+			"owner": int(t.get("owner", -1)),
+			"explored": bool(t.get("explored", false)),
+			"visible": bool(t.get("visible", false)),
+			"seed": float(t.get("seed", 0.0)),
+		}
+	var new_players := []
+	for p in raw_players:
+		if not (p is Dictionary):
+			return false
+		var col = p.get("color", [0.5, 0.5, 0.5, 1.0])
+		var cities := []
+		for c in p.get("cities", []):
+			if not (c is Dictionary):
+				return false
+			cities.append({
+				"id": int(c.get("id", 0)), "player": int(c.get("player", 0)),
+				"q": int(c.get("q", 0)), "r": int(c.get("r", 0)),
+				"name": String(c.get("name", "")),
+				"pop": int(c.get("pop", 1)),
+				"food_stored": int(c.get("food_stored", 0)),
+				"hp": int(c.get("hp", 10)),
+			})
+		var units := []
+		for u in p.get("units", []):
+			if not (u is Dictionary):
+				return false
+			units.append({
+				"id": int(u.get("id", 0)), "player": int(u.get("player", 0)),
+				"q": int(u.get("q", 0)), "r": int(u.get("r", 0)),
+				"type": String(u.get("type", "warrior")),
+				"hp": int(u.get("hp", 1)),
+				"max_hp": int(u.get("max_hp", 10)),
+				"moves_left": int(u.get("moves_left", 0)),
+				"attacked": bool(u.get("attacked", false)),
+			})
+		var techs := []
+		for tname in p.get("techs", []):
+			techs.append(String(tname))
+		new_players.append({
+			"id": int(p.get("id", 0)),
+			"name": String(p.get("name", "")),
+			"color": Color(float(col[0]), float(col[1]), float(col[2]), float(col[3])),
+			"is_human": bool(p.get("is_human", false)),
+			"alive": bool(p.get("alive", true)),
+			"cities": cities, "units": units,
+			"techs": techs,
+			"science_stored": int(p.get("science_stored", 0)),
+			"current_tech": String(p.get("current_tech", "")),
+			"prod_bank": int(p.get("prod_bank", 10)),
+			"culture": int(p.get("culture", 0)),
+		})
+	if new_players.is_empty():
+		return false
+	# commit loaded state
+	tiles = new_tiles
+	players = new_players
+	seed = int(payload.get("seed", 0))
+	turn_number = int(payload.get("turn_number", 1))
+	current_index = int(payload.get("current_index", 0))
+	if current_index < 0 or current_index >= players.size():
+		current_index = 0
+	game_over = bool(payload.get("game_over", false))
+	winner_id = int(payload.get("winner_id", -1))
+	unit_counter = int(payload.get("unit_counter", 1))
+	city_counter = int(payload.get("city_counter", 1))
+	var raw_log = payload.get("log_messages", [])
+	log_messages = []
+	for m in raw_log:
+		log_messages.append(String(m))
+	NoiseUtil.init(seed)
+	founding_mode = false
+	selection = {}
+	ui_locked = false
+	update_fog()
+	_log("Game loaded — Turn %d." % turn_number)
+	return true

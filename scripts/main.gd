@@ -31,6 +31,11 @@ var hint_label: Label
 var tooltip_panel: PanelContainer
 var tooltip_label: Label
 var status_label: Label
+var save_button: Button
+var open_button: Button
+var save_dialog: FileDialog
+var open_dialog: FileDialog
+var error_dialog: AcceptDialog
 var app_version := ""
 
 func _ready() -> void:
@@ -101,6 +106,22 @@ func _build_ui() -> void:
 	top_left_label.text = "HEX EMPIRE"
 	top_left_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_canvas.add_child(top_left_label)
+
+	# open/save buttons, right of the "Hex Empire" title
+	var open_save_buttons := HBoxContainer.new()
+	open_save_buttons.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	open_save_buttons.offset_left = 372
+	open_save_buttons.offset_right = 372 + 160
+	open_save_buttons.offset_top = 9
+	open_save_buttons.offset_bottom = 47
+	open_save_buttons.add_theme_constant_override("separation", 8)
+	ui_canvas.add_child(open_save_buttons)
+	save_button = _make_button("Save", 72, 38, PANEL_ALT, TEXT_MAIN)
+	save_button.pressed.connect(_on_save_pressed)
+	open_save_buttons.add_child(save_button)
+	open_button = _make_button("Open", 72, 38, PANEL_ALT, TEXT_MAIN)
+	open_button.pressed.connect(_on_open_pressed)
+	open_save_buttons.add_child(open_button)
 
 	top_center_label = Label.new()
 	top_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -303,6 +324,25 @@ func _build_ui() -> void:
 	overlay_restart_button.offset_bottom = 88
 	overlay_restart_button.pressed.connect(_on_restart_pressed)
 	overlay_center.add_child(overlay_restart_button)
+
+	# ---------- open/save file dialogs + error dialog ----------
+	save_dialog = FileDialog.new()
+	save_dialog.title = "Save Game"
+	save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	save_dialog.filters = PackedStringArray(["*.heb ; HEB game saves"])
+	save_dialog.current_file = "hex-empire.heb"
+	save_dialog.file_selected.connect(_on_save_file_selected)
+	add_child(save_dialog)
+	open_dialog = FileDialog.new()
+	open_dialog.title = "Open Game"
+	open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	open_dialog.filters = PackedStringArray(["*.heb ; HEB game saves"])
+	open_dialog.file_selected.connect(_on_open_file_selected)
+	add_child(open_dialog)
+	error_dialog = AcceptDialog.new()
+	error_dialog.title = "Hex Empire"
+	error_dialog.dialog_text = ""
+	add_child(error_dialog)
 
 func _add_panel_style(panel: Control, alpha: float) -> void:
 	var style := StyleBoxFlat.new()
@@ -864,3 +904,29 @@ func _on_tech_pressed(tech_name: String) -> void:
 	if found:
 		p.current_tech = tech_name
 		Game.state_changed.emit()
+
+func _on_save_pressed() -> void:
+	if Game.ui_locked:
+		_show_error("Turn in progress — wait for the current turn to finish.")
+		return
+	save_dialog.popup_centered()
+
+func _on_save_file_selected(path: String) -> void:
+	if not Game.save_to_file(path):
+		_show_error("Could not save to:\n%s" % path)
+
+func _on_open_pressed() -> void:
+	if Game.ui_locked:
+		_show_error("Turn in progress — wait for the current turn to finish.")
+		return
+	open_dialog.popup_centered()
+
+func _on_open_file_selected(path: String) -> void:
+	if Game.load_from_file(path):
+		map_view._fit_to_screen()
+	else:
+		_show_error("Could not load save file:\n%s" % path)
+
+func _show_error(text: String) -> void:
+	error_dialog.dialog_text = text
+	error_dialog.popup_centered()
