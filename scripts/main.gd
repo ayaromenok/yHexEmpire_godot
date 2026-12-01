@@ -329,14 +329,14 @@ func _build_ui() -> void:
 	save_dialog = FileDialog.new()
 	save_dialog.title = "Save Game"
 	save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	save_dialog.filters = PackedStringArray(["*.heb ; HEB game saves"])
+	save_dialog.filters = PackedStringArray(["*.heb ; HEB binary save", "*.hea ; HEA ascii save"])
 	save_dialog.current_file = "hex-empire.heb"
 	save_dialog.file_selected.connect(_on_save_file_selected)
 	add_child(save_dialog)
 	open_dialog = FileDialog.new()
 	open_dialog.title = "Open Game"
 	open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	open_dialog.filters = PackedStringArray(["*.heb ; HEB game saves"])
+	open_dialog.filters = PackedStringArray(["*.heb ; HEB binary save", "*.hea ; HEA ascii save"])
 	open_dialog.file_selected.connect(_on_open_file_selected)
 	add_child(open_dialog)
 	error_dialog = AcceptDialog.new()

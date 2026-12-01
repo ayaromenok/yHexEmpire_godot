@@ -962,7 +962,7 @@ func _log(text: String, flush := true) -> void:
 		state_changed.emit()
 
 # =====================================================================
-# Save / Load (.heb binary format)
+# Save / Load (.heb binary + .hea YAML formats)
 # =====================================================================
 const HEB_MAGIC := "HEB1"
 const HEB_VERSION := 1
@@ -1023,6 +1023,14 @@ func _build_payload() -> Dictionary:
 func save_to_file(path: String) -> bool:
 	if path == "":
 		return false
+	var ext := path.get_extension().to_lower()
+	if ext == "hea":
+		return _save_yaml_to_file(path)
+	if ext == "heb":
+		return _save_binary_to_file(path)
+	return false
+
+func _save_binary_to_file(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -1032,9 +1040,28 @@ func save_to_file(path: String) -> bool:
 	_log("Game saved to %s" % path.get_file())
 	return true
 
+func _save_yaml_to_file(path: String) -> bool:
+	var text := "# Hex Empire Ascii save (.hea) - format version %d\n" % HEB_VERSION
+	text += "\n".join(_yaml_emit(_build_payload(), 0))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text)
+	f.close()
+	_log("Game saved to %s" % path.get_file())
+	return true
+
 func load_from_file(path: String) -> bool:
 	if path == "":
 		return false
+	var ext := path.get_extension().to_lower()
+	if ext == "hea":
+		return _load_yaml_from_file(path)
+	if ext == "heb":
+		return _load_binary_from_file(path)
+	return false
+
+func _load_binary_from_file(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return false
@@ -1044,6 +1071,327 @@ func load_from_file(path: String) -> bool:
 		return false
 	var payload = f.get_var()
 	f.close()
+	return _commit_payload(payload)
+
+func _load_yaml_from_file(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var text := f.get_as_text()
+	f.close()
+	var payload = _parse_yaml(text)
+	if payload == null:
+		return false
+	return _commit_payload(payload)
+
+# ---------- Minimal YAML writer/reader (.hea) --------------
+# Emits a strict 2-space-indented block-style subset:
+#   mappings, nested mappings and arrays, scalars, inline [] for empty arrays.
+# Specials are written double-quoted with escapes; everything else bare.
+
+func _yaml_emit(value, indent: int) -> Array[String]:
+	var pad := ""
+	for _i in range(indent):
+		pad += "  "
+	var lines := []
+	if value is Dictionary:
+		if value.is_empty():
+			return [pad + "{}"]
+		for key in value:
+			var v = value[key]
+			if v is Dictionary:
+				if v.is_empty():
+					lines.append(pad + str(key) + ": {}")
+				else:
+					lines.append(pad + str(key) + ":")
+					lines.append_array(_yaml_emit(v, indent + 1))
+			elif v is Array:
+				if v.is_empty():
+					lines.append(pad + str(key) + ": []")
+				elif v[0] is Dictionary:
+					lines.append(pad + str(key) + ":")
+					for item in v:
+						var inner = _yaml_emit(item, indent + 2)
+						lines.append(pad + "  - " + inner[0].substr((indent + 2) * 2))
+						for k in range(1, inner.size()):
+							lines.append(inner[k])
+				else:
+					lines.append(pad + str(key) + ":")
+					for item in v:
+						lines.append(pad + "  - " + _yaml_scalar_str(item))
+			else:
+				lines.append(pad + str(key) + ": " + _yaml_scalar_str(v))
+		return lines
+	return lines
+
+func _yaml_is_int_like(s: String) -> bool:
+	if s.is_empty():
+		return false
+	var i := 0
+	if s[0] == "-":
+		i = 1
+	if i >= s.length():
+		return false
+	while i < s.length():
+		var c := s[i]
+		if c < "0" or c > "9":
+			return false
+		i += 1
+	return true
+
+func _yaml_is_float_like(s: String) -> bool:
+	var i := 0
+	if s.length() > 0 and s[0] == "-":
+		i = 1
+	var digits := 0
+	while i < s.length() and s[i] >= "0" and s[i] <= "9":
+		i += 1
+		digits += 1
+	if digits == 0:
+		return false
+	if i < s.length() and s[i] == ".":
+		i += 1
+		var d := 0
+		while i < s.length() and s[i] >= "0" and s[i] <= "9":
+			i += 1
+			d += 1
+		if d == 0:
+			return false
+	if i < s.length() and (s[i] == "e" or s[i] == "E"):
+		i += 1
+		if i < s.length() and (s[i] == "-" or s[i] == "+"):
+			i += 1
+		var d2 := 0
+		while i < s.length() and s[i] >= "0" and s[i] <= "9":
+			i += 1
+			d2 += 1
+		if d2 == 0:
+			return false
+	return i == s.length()
+
+func _yaml_safe_bare(s: String) -> bool:
+	if s.is_empty():
+		return false
+	if s != s.strip_edges():
+		return false
+	var first := s[0]
+	if not ((first >= "A" and first <= "Z") or (first >= "a" and first <= "z") or first == "_"):
+		return false
+	for i in range(s.length()):
+		var c := s[i]
+		if not ((c >= "A" and c <= "Z") or (c >= "a" and c <= "z") or (c >= "0" and c <= "9") 				or c == " " or c == "_" or c == "-" or c == "." or c == "," or c == "/" or c == "(" or c == ")"):
+			return false
+	var lower := s.to_lower()
+	if lower == "true" or lower == "false" or lower == "null" or lower == "~" 			or lower == "yes" or lower == "no" or lower == "on" or lower == "off":
+		return false
+	if _yaml_is_int_like(s) or _yaml_is_float_like(s):
+		return false
+	return true
+
+func _yaml_quote(s: String) -> String:
+	var out := "\""
+	for i in range(s.length()):
+		var c := s[i]
+		match c:
+			"\\": out += "\\\\"
+			"\"": out += "\\\""
+			"\n": out += "\\n"
+			"\t": out += "\\t"
+			"\r": out += "\\r"
+			_: out += c
+	out += "\""
+	return out
+
+func _yaml_scalar_str(v) -> String:
+	if v is bool:
+		return "true" if v else "false"
+	if v is int:
+		return str(v)
+	if v is float:
+		var digits := "%.6f" % v
+		var dot := digits.find(".")
+		if dot != -1:
+			while digits.length() > 0 and digits[digits.length() - 1] == "0":
+				digits = digits.substr(0, digits.length() - 1)
+			if digits[digits.length() - 1] == ".":
+				digits += "0"
+		return digits
+	if v is String:
+		if _yaml_safe_bare(v):
+			return v
+		return _yaml_quote(v)
+	return _yaml_quote(str(v))
+
+func _yaml_parse_scalar(text: String):
+	var t := text.strip_edges()
+	if t.is_empty():
+		return null
+	if t.begins_with("\""):
+		var out := ""
+		var i := 1
+		var len := t.length()
+		if len < 2 or t[len - 1] != "\"":
+			return null
+		while i < len - 1:
+			var c := t[i]
+			if c == "\\":
+				if i + 1 >= len - 1:
+					return null
+				var esc := t[i + 1]
+				match esc:
+					"n": out += "\n"
+					"t": out += "\t"
+					"r": out += "\r"
+					"\\": out += "\\"
+					"\"": out += "\""
+					_: return null
+				i += 2
+			else:
+				out += c
+				i += 1
+		return out
+	if t == "true" or t == "false":
+		return t == "true"
+	if t == "null" or t == "~":
+		return null
+	if t == "{}":
+		return {}
+	if _yaml_is_int_like(t):
+		return int(t)
+	if _yaml_is_float_like(t):
+		return float(t)
+	return t
+
+func _yaml_is_kv(content: String) -> bool:
+	var colon := content.find(":")
+	if colon <= 0:
+		return false
+	var key := content.substr(0, colon)
+	for i in range(key.length()):
+		var c := key[i]
+		if not ((c >= "A" and c <= "Z") or (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_"):
+			return false
+	return true
+
+func _parse_yaml(text: String):
+	var entries: Array = []
+	for raw in text.split("\n"):
+		var trimmed := raw.strip_edges()
+		if trimmed.is_empty():
+			continue
+		if trimmed.begins_with("#"):
+			continue
+		var indent := raw.length() - raw.lstrip(" ").length()
+		entries.append([indent, trimmed])
+	var pos := 0
+	var value = _yaml_parse_block(entries, pos, 0)
+	if value == null:
+		return null
+	if value[1] != entries.size():
+		return null
+	return value[0]
+
+func _yaml_parse_block(entries: Array, pos: int, indent: int):
+	if pos >= entries.size():
+		return null
+	var line: Array = entries[pos]
+	var content: String = line[1]
+	if content.begins_with("- "):
+		return _yaml_parse_array(entries, pos, indent)
+	return _yaml_parse_mapping(entries, pos, indent)
+
+func _yaml_parse_array(entries: Array, pos: int, indent: int):
+	var arr := []
+	while pos < entries.size():
+		var line: Array = entries[pos]
+		var indent_now: int = line[0]
+		var content: String = line[1]
+		if indent_now != indent or not content.begins_with("- "):
+			break
+		content = content.substr(2).strip_edges()
+		pos += 1
+		if _yaml_is_kv(content):
+			var colon := content.find(":")
+			var key := content.substr(0, colon)
+			var rest := content.substr(colon + 1).strip_edges()
+			var item := {}
+			if rest == "[]":
+				item[key] = []
+			elif rest.is_empty():
+				if pos < entries.size() and (entries[pos] as Array)[0] > indent:
+					var parsed = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
+					if parsed == null:
+						return null
+					item[key] = parsed[0]
+					pos = parsed[1]
+				else:
+					item[key] = null
+			else:
+				item[key] = _yaml_parse_scalar(rest)
+			# continuation keys of this item
+			while pos < entries.size():
+				var cl: Array = entries[pos]
+				var ind2: int = cl[0]
+				var c2: String = cl[1]
+				if ind2 <= indent or c2.begins_with("- "):
+					break
+				var colon2 := c2.find(":")
+				if colon2 <= 0:
+					return null
+				var k2 := c2.substr(0, colon2)
+				var r2 := c2.substr(colon2 + 1).strip_edges()
+				pos += 1
+				if r2 == "[]":
+					item[k2] = []
+				elif r2.is_empty():
+					if pos < entries.size() and (entries[pos] as Array)[0] > indent:
+						var parsed2 = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
+						if parsed2 == null:
+							return null
+						item[k2] = parsed2[0]
+						pos = parsed2[1]
+					else:
+						item[k2] = null
+				else:
+					item[k2] = _yaml_parse_scalar(r2)
+			arr.append(item)
+		else:
+			var sv = _yaml_parse_scalar(content)
+			if sv == null:
+				return null
+			arr.append(sv)
+	return [arr, pos]
+
+func _yaml_parse_mapping(entries: Array, pos: int, indent: int):
+	var map := {}
+	while pos < entries.size():
+		var line: Array = entries[pos]
+		var indent_now: int = line[0]
+		var content: String = line[1]
+		if indent_now != indent or content.begins_with("- "):
+			break
+		var colon := content.find(":")
+		if colon <= 0:
+			return null
+		var key := content.substr(0, colon)
+		var rest := content.substr(colon + 1).strip_edges()
+		pos += 1
+		if rest == "[]":
+			map[key] = []
+		elif rest.is_empty():
+			if pos < entries.size() and (entries[pos] as Array)[0] > indent:
+				var parsed = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
+				if parsed == null:
+					return null
+				map[key] = parsed[0]
+				pos = parsed[1]
+			else:
+				map[key] = null
+		else:
+			map[key] = _yaml_parse_scalar(rest)
+	return [map, pos]
+
+func _commit_payload(payload) -> bool:
 	if not (payload is Dictionary):
 		return false
 	if int(payload.get("version", -1)) != HEB_VERSION:
