@@ -28,14 +28,24 @@ var overlay_label: Label
 var overlay_restart_button: Button
 var summary_label: Label
 var hint_label: Label
+var tooltip_panel: PanelContainer
+var tooltip_label: Label
+var status_label: Label
+var app_version := ""
 
 func _ready() -> void:
+	app_version = _version_string()
 	_build_map_view()
 	_build_ui()
 	Game.init_game()
 	map_view._fit_to_screen()
+	map_view.tile_hovered.connect(_on_tile_hovered)
 	Game.state_changed.connect(_on_state_changed)
 	_refresh_all()
+
+func _version_string() -> String:
+	var d := Time.get_datetime_dict_from_system()
+	return "%04d%02d%02d%02d%02d" % [d.year, d.month, d.day, d.hour, d.minute]
 
 # ---------------- scene construction ----------------
 func _build_map_view() -> void:
@@ -61,6 +71,7 @@ func _build_ui() -> void:
 	top_bar.offset_top = 0
 	top_bar.offset_bottom = 56
 	top_bar.color = PANEL_BG
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_canvas.add_child(top_bar)
 	var top_edge := ColorRect.new()
 	top_edge.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -152,6 +163,10 @@ func _build_ui() -> void:
 
 	var sidebar_scroll := ScrollContainer.new()
 	sidebar_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sidebar_scroll.offset_left = 2
+	sidebar_scroll.offset_right = 0
+	sidebar_scroll.offset_top = 0
+	sidebar_scroll.offset_bottom = -40
 	sidebar_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	sidebar.add_child(sidebar_scroll)
 	var sidebar_vbox := VBoxContainer.new()
@@ -195,6 +210,52 @@ func _build_ui() -> void:
 	hint_label.add_theme_color_override("font_color", TEXT_DIM)
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sidebar_vbox.add_child(hint_label)
+
+	# status bar at bottom of the sidebar
+	var status_bar := PanelContainer.new()
+	status_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	status_bar.offset_left = 0
+	status_bar.offset_right = 0
+	status_bar.offset_top = -38
+	status_bar.offset_bottom = 0
+	status_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var status_style := StyleBoxFlat.new()
+	status_style.bg_color = Color(0.085, 0.10, 0.135, 1.0)
+	status_style.border_color = PANEL_EDGE
+	status_style.set_border_width_all(1)
+	status_style.set_content_margin_all(6)
+	status_bar.add_theme_stylebox_override("panel", status_style)
+	status_label = Label.new()
+	status_label.add_theme_font_size_override("font_size", 12)
+	status_label.add_theme_color_override("font_color", TEXT_DIM)
+	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_label.text = ""
+	status_bar.add_child(status_label)
+	sidebar.add_child(status_bar)
+	_refresh_status()
+
+	sidebar.mouse_entered.connect(_hide_tooltip)
+
+	# ---------- hover tooltip (follows the mouse, over the map) ------
+	tooltip_panel = PanelContainer.new()
+	tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip_panel.visible = false
+	tooltip_panel.position = Vector2(-1000, -1000)
+	var tooltip_style := StyleBoxFlat.new()
+	tooltip_style.bg_color = Color(0.075, 0.09, 0.125, 0.95)
+	tooltip_style.border_color = PANEL_EDGE
+	tooltip_style.set_border_width_all(1)
+	tooltip_style.set_corner_radius_all(8)
+	tooltip_style.set_content_margin_all(10)
+	tooltip_panel.add_theme_stylebox_override("panel", tooltip_style)
+	tooltip_label = Label.new()
+	tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	tooltip_label.add_theme_font_size_override("font_size", 13)
+	tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip_label.custom_minimum_size = Vector2(230, 0)
+	tooltip_label.text = ""
+	tooltip_panel.add_child(tooltip_label)
+	ui_canvas.add_child(tooltip_panel)
 
 	# ---------- log ----------
 	var log_panel := PanelContainer.new()
@@ -355,9 +416,68 @@ func _refresh_all() -> void:
 	_refresh_selected()
 	_refresh_techs()
 	_refresh_log()
+	_refresh_status()
 	_refresh_overlay()
 	if map_view != null:
 		map_view.queue_redraw()
+
+func _refresh_status() -> void:
+	if status_label == null:
+		return
+	status_label.text = "Hex Empire · v%s" % app_version
+
+# -------------- hover tooltip --------------
+func _hide_tooltip() -> void:
+	if tooltip_panel != null:
+		tooltip_panel.visible = false
+
+func _on_tile_hovered(coords: Vector2i, screen_pos: Vector2) -> void:
+	if Game.game_over:
+		_hide_tooltip()
+		return
+	var text := _build_hover_text(coords)
+	if text == "":
+		_hide_tooltip()
+		return
+	tooltip_label.text = text
+	tooltip_panel.visible = true
+	_position_tooltip(screen_pos)
+
+func _position_tooltip(screen_pos: Vector2) -> void:
+	var vp := get_viewport_rect().size
+	var sz := tooltip_panel.get_combined_minimum_size()
+	var x: float = clamp(screen_pos.x + 18.0, 8.0, max(8.0, vp.x - sz.x - 8.0))
+	var y: float = clamp(screen_pos.y + 20.0, 8.0, max(8.0, vp.y - sz.y - 8.0))
+	tooltip_panel.position = Vector2(x, y)
+
+func _build_hover_text(coords: Vector2i) -> String:
+	var tile = Game.tiles.get(coords)
+	if tile == null:
+		return ""
+	var lines := ["[color=#ffd27a]%s[/color] [color=#8a93a5](%d,%d)[/color]" % [Game.TERRAIN_NAMES[tile.terrain], coords.x, coords.y]]
+	if not tile.explored:
+		lines.append("[color=#8a93a5]Undiscovered tile[/color]")
+		return "\n".join(lines)
+	if not tile.visible:
+		lines.append("[color=#8a93a5]explored — not visible[/color]")
+	var owner_name := "Neutral"
+	if tile.owner >= 0 and tile.owner < Game.players.size():
+		owner_name = Game.players[tile.owner].name
+	var move_cost = Game.MOVE_COST[tile.terrain]
+	var move_text := "Impassable" if move_cost < 0 else "%d" % move_cost
+	lines.append("Owner: %s  Def: +%d  Move: %s" % [owner_name, Game.TERRAIN_DEFENSE[tile.terrain], move_text])
+	var city = Game.city_at(coords.x, coords.y)
+	if city != null and tile.visible:
+		var cp = Game.players[city.player]
+		lines.append("[color=%s]City[/color] %s — pop %d, HP %d (%s)" % [cp.color.to_html(), city.name, city.pop, city.hp, cp.name])
+	var unit = Game.unit_at(coords.x, coords.y)
+	if unit != null and tile.visible:
+		var up = Game.players[unit.player]
+		var def = Game.UNIT_TYPES[unit.type]
+		lines.append("[color=%s]%s[/color] HP %d/%d · P%d (%s)" % [up.color.to_html(), def.name, unit.hp, unit.max_hp, Game.unit_power(up, unit.type), up.name])
+		if unit.player == 0:
+			lines.append("[color=#8a93a5]Moves left: %d[/color]" % unit.moves_left)
+	return "\n".join(lines)
 
 func _refresh_top() -> void:
 	var p := Game.current_player()
@@ -418,6 +538,7 @@ func _clear_children(parent: Node) -> void:
 func _refresh_overlay() -> void:
 	if Game.game_over:
 		overlay.visible = true
+		_hide_tooltip()
 		if Game.winner_id == 0:
 			overlay_label.text = "VICTORY!\n\n%s\n\nYou are the glory\nof the hex empire." % Game.players[0].name
 		elif Game.winner_id >= 0:
@@ -720,6 +841,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_end_turn_pressed()
 
 func _on_restart_pressed() -> void:
+	_hide_tooltip()
 	Game.init_game()
 	Game.selection = {}
 	map_view._fit_to_screen()

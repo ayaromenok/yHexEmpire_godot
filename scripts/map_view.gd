@@ -4,6 +4,7 @@ extends Node2D
 const HexUtil = preload("res://scripts/hex.gd")
 
 signal tile_clicked(coords: Vector2i)
+signal tile_hovered(coords: Vector2i, screen_pos: Vector2)
 
 var zoom := 1.0
 var cam_pan := Vector2.ZERO
@@ -66,6 +67,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.button_index == MOUSE_BUTTON_MIDDLE and event.pressed:
 			_dragging = false  # middle button: just pan
 	if event is InputEventMouseMotion:
+		_emit_hover(event.position)
 		if _any_button_down():
 			var drag_dist: float = event.position.distance_to(_press_pos)
 			if drag_dist >= 4.0:
@@ -82,6 +84,15 @@ func _apply_zoom(new_zoom: float, center: Vector2) -> void:
 	zoom = new_zoom
 	cam_pan = center - pos * zoom
 	queue_redraw()
+
+func _emit_hover(screen_pos: Vector2) -> void:
+	if Game.tiles.is_empty():
+		return
+	var world_pos := screen_to_world(screen_pos)
+	var hover := HexUtil.pixel_to_hex(world_pos, Game.HEX_SIZE)
+	if not Game.tiles.has(hover):
+		return
+	tile_hovered.emit(hover, screen_pos)
 
 func _emit_click(screen_pos: Vector2) -> void:
 	if Game.ui_locked:
