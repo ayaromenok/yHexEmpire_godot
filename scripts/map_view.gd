@@ -291,6 +291,10 @@ func _draw() -> void:
 			var color = p.color
 			var pr := radius * 0.36
 			var sel_unit: bool = selected_unit != null and selected_unit.id == u.id
+			var actionable: bool = human_turn and p.id == Game.current_player().id and Game.unit_can_act(u)
+			if actionable:
+				draw_circle(center, pr + 7.5, Color(0.35, 0.95, 0.45, 0.15))
+				draw_arc(center, pr + 8.0, 0.0, TAU, 40, Color(0.45, 1.0, 0.5, 0.95), 2.5)
 			draw_circle(center, pr + 2.5, Color(0.0, 0.0, 0.0, 0.4))
 			draw_circle(center, pr, color)
 			# glyph shape by type

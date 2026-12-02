@@ -391,6 +391,27 @@ func city_food_need(city: Dictionary) -> int:
 func unit_moves_left_value(unit: Dictionary) -> int:
 	return unit.moves_left
 
+func unit_alive(unit: Dictionary) -> bool:
+	if unit == null:
+		return false
+	var owner = players[unit.player]
+	return owner != null and owner.units.has(unit)
+
+## Does this unit have any legal action available in the current turn?
+## (move, attack; extended to other action types as they are added)
+func unit_can_act(unit: Dictionary) -> bool:
+	if not unit_alive(unit):
+		return false
+	if unit.attacked:
+		return false
+	if unit.moves_left > 0:
+		var reach := reachable_tiles(unit)
+		if not reach.is_empty():
+			return true
+	if not attackable_targets(unit).is_empty():
+		return true
+	return false
+
 func _hex_str(coords: Vector2i) -> String:
 	return "(%d,%d)" % [coords.x, coords.y]
 
