@@ -1,84 +1,51 @@
 extends Node
 ## Core game state for Hex Empire (Civ-like 4X turn-based strategy).
 ## Autoload singleton named "Game".
+##
+## All static game data (terrains, unit types, technology tree, game config)
+## lives in YAML files under res://data/ and is exposed through the "Data"
+## autoload singleton. This file contains only game logic: no game data.
 
 const HexUtil = preload("res://scripts/hex.gd")
 const NoiseUtil = preload("res://scripts/noise.gd")
+const YamlUtil = preload("res://scripts/yaml.gd")
 
 signal state_changed()
 signal log_message(text: String)
 
-# ---------- constants ----------
-const MAP_RADIUS := 13
-const HEX_SIZE := 46.0
-const VIZ := 4               # city vision radius
-const UNIT_VIZ := 3          # unit vision radius
-const CLAIM_RADIUS := 2      # city claim radius
-const FOUNDING_COST := 30
-const MAX_POP := 15
-const MAX_CITIES := 9
+# ---------- static data (YAML-backed, via the "Data" autoload) ----------
+func terrain_def(id: int) -> Dictionary:
+	return Data.terrain(id)
 
-const WATER := 0
-const GRASS := 1
-const FOREST := 2
-const HILLS := 3
-const MOUNTAIN := 4
-const DESERT := 5
+func terrain_id(key: String) -> int:
+	return Data.terrain_id(key)
 
-const TERRAIN_NAMES := ["Water", "Grassland", "Forest", "Hills", "Mountain", "Desert"]
-const TERRAIN_COLORS := [
-	Color(0.086, 0.25, 0.47),
-	Color(0.30, 0.55, 0.27),
-	Color(0.16, 0.40, 0.22),
-	Color(0.52, 0.44, 0.28),
-	Color(0.42, 0.40, 0.40),
-	Color(0.76, 0.65, 0.42),
-]
-const TERRAIN_DEFENSE := [0, 0, 2, 1, 3, 1]
-const MOVE_COST := [-1, 1, 2, 2, -1, 1]
-const BASE_FOOD := [0, 3, 2, 1, 0, 1]
-const BASE_PROD := [0, 2, 2, 3, 0, 2]
-const BASE_CULTURE := [0, 0, 1, 0, 0, 1]
+func unit_def(unit_type: String) -> Dictionary:
+	return Data.unit(unit_type)
 
-const UNIT_TYPES := {
-	"warrior": {
-		"name": "Warrior", "cost": 15, "power": 3, "hp": 10, "move": 2, "range": 1,
-		"req": "", "desc": "Cheap and hardy. Close combat.",
-	},
-	"archer": {
-		"name": "Archer", "cost": 25, "power": 2, "hp": 8, "move": 2, "range": 2,
-		"req": "", "desc": "Ranged attack from 2 tiles.",
-	},
-	"knight": {
-		"name": "Knight", "cost": 45, "power": 5, "hp": 14, "move": 3, "range": 1,
-		"req": "Engineering", "desc": "Mobile heavy cavalry. Requires Engineering.",
-	},
-}
+func tech_list() -> Array:
+	return Data.techs
 
-const TECHS := [
-	{"name": "Agriculture", "cost": 20, "prereq": [], "food": 2, "desc": "+2 food per city"},
-	{"name": "Pottery", "cost": 25, "prereq": [], "culture": 2, "desc": "+2 culture per city"},
-	{"name": "Engineering", "cost": 30, "prereq": [], "prod": 2, "desc": "+2 production per city"},
-	{"name": "Writing", "cost": 30, "prereq": [], "science": 2, "desc": "+2 science per city"},
-	{"name": "Bronze Working", "cost": 45, "prereq": ["Agriculture", "Pottery"], "unit_power": 1, "desc": "Units +1 power"},
-	{"name": "Architecture", "cost": 45, "prereq": ["Engineering"], "food": 1, "culture": 1, "desc": "+1 food and +1 culture per city"},
-	{"name": "Philosophy", "cost": 60, "prereq": ["Writing", "Bronze Working"], "science": 2, "culture": 1, "desc": "+2 science, +1 culture per city"},
-	{"name": "Mathematics", "cost": 75, "prereq": ["Philosophy", "Architecture"], "science": 3, "food": 1, "desc": "+3 science, +1 food per city"},
-]
+func city_names() -> Array:
+	return Data.config.get("city_names", [])
 
-const PLAYER_COLORS := [
-	Color(0.25, 0.62, 0.94),
-	Color(0.92, 0.34, 0.26),
-	Color(0.17, 0.78, 0.69),
-	Color(0.62, 0.33, 0.90),
-]
-const PLAYER_NAMES := ["You", "Crimson Legion", "Verdant Hand", "Obsidian Pact"]
-const CITY_NAMES := [
-	"Ashford", "Blackpool", "Karradeep", "Vance", "Osthaven", "Rivian", "Maldor", "Dunmoor",
-	"Crystalhold", "Eversmere", "Grimshaw", "Highgate", "Emberfast", "Thornvell", "Lakemere",
-	"Oakcrest", "Stonebridge", "Fairhaven", "Ironhold", "Mistford", "Silverbrook", "Dawnport",
-	"Frostgate", "Valeheart", "Emberstone", "Redmond", "Sunspire", "Deepwater", "Goldenford",
-]
+func founding_cost() -> int:
+	return int(Data.config.get("founding_cost", 30))
+
+func max_pop() -> int:
+	return int(Data.config.get("max_pop", 15))
+
+func max_cities() -> int:
+	return int(Data.config.get("max_cities", 9))
+
+func claim_radius() -> int:
+	return int(Data.config.get("claim_radius", 2))
+
+func vision_radius() -> int:
+	return int(Data.config.get("city_vision_radius", 4))
+
+func unit_vision_radius() -> int:
+	return int(Data.config.get("unit_vision_radius", 3))
 
 # ---------- state ----------
 var tiles: Dictionary = {}          # Vector2i -> {q,r,terrain,owner,explored,visible,seed}
@@ -114,59 +81,77 @@ func init_game(new_seed := -1) -> void:
 	unit_counter = 1
 	city_counter = 1
 
-	# --- generate map ---
+	# --- generate map (tuning from data/config.yaml) ---
+	var map_radius: int = Data.config.get("map_radius", 13)
+	var gen: Dictionary = Data.config.get("generation", {})
+	var water_id: int = terrain_id("water")
+	var grass_id: int = terrain_id("grass")
+	var forest_id: int = terrain_id("forest")
+	var hills_id: int = terrain_id("hills")
+	var mountain_id: int = terrain_id("mountain")
+	var desert_id: int = terrain_id("desert")
+	var elev_scale: float = float(gen.get("elev_scale", 0.20))
+	var elev_offset: float = float(gen.get("elev_offset", 100.0))
+	var moist_scale: float = float(gen.get("moist_scale", 0.24))
+	var moist_offset: float = float(gen.get("moist_offset", 500.0))
+	var elev_octaves: int = int(gen.get("elev_octaves", 4))
+	var moist_octaves: int = int(gen.get("moist_octaves", 3))
+	var seed_scale: float = float(gen.get("seed_scale", 3.7))
+	var seed_offset: float = float(gen.get("seed_offset", 700.0))
 	tiles.clear()
-	for q in range(-MAP_RADIUS, MAP_RADIUS + 1):
-		var r_min: int = max(-MAP_RADIUS, -q - MAP_RADIUS)
-		var r_max: int = min(MAP_RADIUS, -q + MAP_RADIUS)
+	for q in range(-map_radius, map_radius + 1):
+		var r_min: int = max(-map_radius, -q - map_radius)
+		var r_max: int = min(map_radius, -q + map_radius)
 		for r in range(r_min, r_max + 1):
 			var dq: int = q
 			var dr: int = r
 			var dist: int = (abs(dq) + abs(dr) + abs(dq + dr)) / 2
-			if dist > MAP_RADIUS:
+			if dist > map_radius:
 				continue
-			var elev: float = NoiseUtil.fbm(q * 0.20 + 100.0, r * 0.20 + 100.0, 4)
-			var moist: float = NoiseUtil.fbm(q * 0.24 + 500.0, r * 0.24 + 500.0, 3)
+			var elev: float = NoiseUtil.fbm(q * elev_scale + elev_offset, r * elev_scale + elev_offset, elev_octaves)
+			var moist: float = NoiseUtil.fbm(q * moist_scale + moist_offset, r * moist_scale + moist_offset, moist_octaves)
 			var terrain: int
-			if elev < 0.33:
-				terrain = WATER
-			elif elev > 0.70:
-				terrain = MOUNTAIN
-			elif elev > 0.56:
-				terrain = HILLS
-			elif moist > 0.62:
-				terrain = DESERT
-			elif moist > 0.40:
-				terrain = FOREST
+			if elev < float(gen.get("elev_water_max", 0.33)):
+				terrain = water_id
+			elif elev > float(gen.get("elev_mountain_min", 0.70)):
+				terrain = mountain_id
+			elif elev > float(gen.get("elev_hills_min", 0.56)):
+				terrain = hills_id
+			elif moist > float(gen.get("moist_desert_min", 0.62)):
+				terrain = desert_id
+			elif moist > float(gen.get("moist_forest_min", 0.40)):
+				terrain = forest_id
 			else:
-				terrain = GRASS
+				terrain = grass_id
 			tiles[Vector2i(q, r)] = {
 				"q": q, "r": r, "terrain": terrain, "owner": -1,
 				"explored": false, "visible": false,
-				"seed": NoiseUtil.value_noise(q * 3.7 + 700.0, r * 3.7 + 700.0),
+				"seed": NoiseUtil.value_noise(q * seed_scale + seed_offset, r * seed_scale + seed_offset),
 			}
 
-	# --- spawn positions: 4 well-separated playable tiles ---
+	# --- spawn positions: well-separated playable tiles ---
+	var roster: Array = Data.config.get("players", [])
 	var playable: Array = []
 	for key in tiles:
 		var t = tiles[key]
-		if t.terrain == WATER or t.terrain == MOUNTAIN:
+		if t.terrain == water_id or t.terrain == mountain_id:
 			continue
 		playable.append(key)
 	# Safety net: if the seed produced (nearly) nothing playable, carve a
 	# grassland hub at the center so spawn selection can never crash.
-	if playable.size() < 4:
+	if playable.size() < roster.size():
 		for key in tiles:
 			var t = tiles[key]
 			if HexUtil.distance(Vector2i(0, 0), key) <= 6:
-				t.terrain = GRASS
+				t.terrain = grass_id
 		playable.clear()
 		for key in tiles:
 			var t2 = tiles[key]
-			if t2.terrain != WATER and t2.terrain != MOUNTAIN:
+			if t2.terrain != water_id and t2.terrain != mountain_id:
 				playable.append(key)
 	var chosen: Array[Vector2i] = []
-	while chosen.size() < 4:
+	var min_spawn_distance: float = float(gen.get("min_spawn_distance", 5.0))
+	while chosen.size() < roster.size():
 		var best: Vector2i = Vector2i(0, 0)
 		var best_score := -1.0
 		for trial in range(40):
@@ -178,35 +163,37 @@ func init_game(new_seed := -1) -> void:
 			if score > best_score:
 				best_score = score
 				best = cand
-		if best_score < 5.0 and chosen.size() > 0:
+		if best_score < min_spawn_distance and chosen.size() > 0:
 			# fallback: deterministic octants
 			var octants: Array[Vector2i] = [Vector2i(-8, -8), Vector2i(8, -8), Vector2i(-8, 8), Vector2i(8, 8)]
-			best = octants[chosen.size() % 4]
-			if not tiles.has(best) or tiles[best].terrain == WATER or tiles[best].terrain == MOUNTAIN:
+			best = octants[chosen.size() % octants.size()]
+			if not tiles.has(best) or tiles[best].terrain == water_id or tiles[best].terrain == mountain_id:
 				best = playable.pick_random()
 		chosen.append(best)
 
 	# carve spawn areas into grassland
+	var spawn_carve_radius: int = int(gen.get("spawn_carve_radius", 2))
 	for st in chosen:
-		for n in HexUtil.around(st, 2):
+		for n in HexUtil.around(st, spawn_carve_radius):
 			var t = tiles.get(n)
 			if t == null:
 				continue
 			var d := HexUtil.distance(st, n)
-			if t.terrain == WATER or t.terrain == MOUNTAIN or d == 0:
-				t.terrain = GRASS
-			elif d <= 2 and randi() % 3 == 0:
-				t.terrain = GRASS
+			if t.terrain == water_id or t.terrain == mountain_id or d == 0:
+				t.terrain = grass_id
+			elif d <= spawn_carve_radius and randi() % 3 == 0:
+				t.terrain = grass_id
 
-	# --- players ---
+	# --- players (roster from data/config.yaml) ---
 	players.clear()
-	for i in range(4):
+	for i in range(roster.size()):
 		var st: Vector2i = chosen[i]
+		var roster_entry: Dictionary = roster[i]
 		var p = {
 			"id": i,
-			"name": PLAYER_NAMES[i],
-			"color": PLAYER_COLORS[i],
-			"is_human": i == 0,
+			"name": String(roster_entry.get("name", "")),
+			"color": roster_entry.get("color", Color(0.5, 0.5, 0.5)),
+			"is_human": bool(roster_entry.get("is_human", i == 0)),
 			"alive": true,
 			"cities": [],
 			"units": [],
@@ -219,11 +206,11 @@ func init_game(new_seed := -1) -> void:
 		players.append(p)
 		_create_city(p, st)
 		var founder := _add_founder_unit(p, st)
-		for t in HexUtil.around(st, CLAIM_RADIUS):
+		for t in HexUtil.around(st, claim_radius()):
 			var tile = tiles.get(t)
 			if tile == null:
 				continue
-			if tile.terrain != WATER and tile.terrain != MOUNTAIN:
+			if tile.terrain != water_id and tile.terrain != mountain_id:
 				tile.owner = p.id
 
 	_claim_territories()
@@ -238,7 +225,7 @@ func _create_city(player: Dictionary, at: Vector2i) -> Dictionary:
 		"player": player.id,
 		"q": at.x,
 		"r": at.y,
-		"name": CITY_NAMES[(city_counter * 3) % CITY_NAMES.size()],
+		"name": city_names()[(city_counter * 3) % city_names().size()],
 		"pop": 1,
 		"food_stored": 0,
 		"hp": 10,
@@ -254,7 +241,7 @@ func _add_founder_unit(player: Dictionary, at: Vector2i) -> Dictionary:
 		var t = tiles.get(n)
 		if t == null:
 			continue
-		if t.terrain == WATER or t.terrain == MOUNTAIN:
+		if t.terrain == Data.terrain_id("water") or t.terrain == Data.terrain_id("mountain"):
 			continue
 		if unit_at(n.x, n.y) != null:
 			continue
@@ -264,7 +251,7 @@ func _add_founder_unit(player: Dictionary, at: Vector2i) -> Dictionary:
 	return u
 
 func _add_unit_at(player: Dictionary, type: String, at: Vector2i) -> Dictionary:
-	var def = UNIT_TYPES[type]
+	var def = unit_def(type)
 	var u = {
 		"id": unit_counter,
 		"player": player.id,
@@ -336,7 +323,7 @@ func player_has_tech(player: Dictionary, name: String) -> bool:
 
 func tech_bonus(player: Dictionary, key: String) -> int:
 	var total := 0
-	for tech in TECHS:
+	for tech in tech_list():
 		if player.techs.has(tech.name):
 			var v = tech.get(key)
 			if v is int:
@@ -346,14 +333,14 @@ func tech_bonus(player: Dictionary, key: String) -> int:
 	return total
 
 func current_tech_dict(player: Dictionary) -> Dictionary:
-	for tech in TECHS:
+	for tech in tech_list():
 		if tech.name == player.current_tech:
 			return tech
 	return {}
 
 func available_techs(player: Dictionary) -> Array:
 	var out := []
-	for tech in TECHS:
+	for tech in tech_list():
 		if player.techs.has(tech.name):
 			continue
 		var ok := true
@@ -380,15 +367,15 @@ func _ensure_current_tech(player: Dictionary) -> void:
 		player.current_tech = avail[0].name
 
 func unit_power(player: Dictionary, unit_type: String) -> int:
-	return UNIT_TYPES[unit_type].power + tech_bonus(player, "unit_power")
+	return unit_def(unit_type).power + tech_bonus(player, "unit_power")
 
 func city_yields(player: Dictionary, city: Dictionary) -> Dictionary:
 	var t = tiles.get(Vector2i(city.q, city.r))
-	var terrain: int = t.terrain if t != null else GRASS
+	var terrain: int = t.terrain if t != null else Data.terrain_id("grass")
 	var pop: int = city.pop
-	var food: int = BASE_FOOD[terrain] + tech_bonus(player, "food") + floori(float(pop) / 3.0)
-	var prod: int = BASE_PROD[terrain] + tech_bonus(player, "prod") + floori(float(pop) / 3.0)
-	var culture: int = BASE_CULTURE[terrain] + tech_bonus(player, "culture") + 1 + floori(float(pop) / 2.0)
+	var food: int = Data.terrain(terrain).base_food + tech_bonus(player, "food") + floori(float(pop) / 3.0)
+	var prod: int = Data.terrain(terrain).base_prod + tech_bonus(player, "prod") + floori(float(pop) / 3.0)
+	var culture: int = Data.terrain(terrain).base_culture + tech_bonus(player, "culture") + 1 + floori(float(pop) / 2.0)
 	var science: int = tech_bonus(player, "science") + 1 + floori(float(pop) / 2.0)
 	return {"food": food, "prod": prod, "culture": culture, "science": science}
 
@@ -410,11 +397,11 @@ func _claim_territories() -> void:
 			continue
 		for c in p.cities:
 			var cc := Vector2i(c.q, c.r)
-			for n in HexUtil.around(cc, CLAIM_RADIUS):
+			for n in HexUtil.around(cc, claim_radius()):
 				var tile = tiles.get(n)
 				if tile == null:
 					continue
-				if tile.terrain == WATER or tile.terrain == MOUNTAIN:
+				if tile.terrain == Data.terrain_id("water") or tile.terrain == Data.terrain_id("mountain"):
 					continue
 				if tile.owner == -1 or tile.owner == p.id:
 					tile.owner = p.id
@@ -427,13 +414,13 @@ func update_fog() -> void:
 			continue
 		for c in p.cities:
 			var cc := Vector2i(c.q, c.r)
-			for n in HexUtil.around(cc, VIZ):
+			for n in HexUtil.around(cc, vision_radius()):
 				var t = tiles.get(n)
 				if t != null:
 					t.visible = true
 		for u in p.units:
 			var uu := Vector2i(u.q, u.r)
-			for n in HexUtil.around(uu, UNIT_VIZ):
+			for n in HexUtil.around(uu, unit_vision_radius()):
 				var t = tiles.get(n)
 				if t != null:
 					t.visible = true
@@ -459,13 +446,13 @@ func reachable_tiles(unit: Dictionary) -> Dictionary:
 		var cur_cost: int = cost[cur]
 		for nb in HexUtil.neighbors(cur):
 			var t = tiles.get(nb)
-			if t == null or t.terrain == WATER or t.terrain == MOUNTAIN:
+			if t == null or t.terrain == Data.terrain_id("water") or t.terrain == Data.terrain_id("mountain"):
 				continue
 			var occ: Variant = unit_at(nb.x, nb.y)
 			var is_enemy_occupied: bool = occ != null and occ.player != unit.player
 			if is_enemy_occupied:
 				continue
-			var new_cost: int = cur_cost + MOVE_COST[t.terrain]
+			var new_cost: int = cur_cost + Data.terrain(t.terrain).move_cost
 			if new_cost > budget:
 				continue
 			if cost.has(nb) and cost[nb] <= new_cost:
@@ -482,7 +469,7 @@ func reachable_tiles(unit: Dictionary) -> Dictionary:
 	return out
 
 func attackable_targets(unit: Dictionary) -> Array:
-	var def = UNIT_TYPES[unit.type]
+	var def = unit_def(unit.type)
 	var range: int = def.range
 	var me := Vector2i(unit.q, unit.r)
 	var out: Array = []
@@ -503,7 +490,7 @@ func attackable_targets(unit: Dictionary) -> Array:
 func can_attack(unit: Dictionary, kind: String, target: Dictionary) -> bool:
 	if unit.attacked:
 		return false
-	var def = UNIT_TYPES[unit.type]
+	var def = unit_def(unit.type)
 	var range: int = def.range
 	var me := Vector2i(unit.q, unit.r)
 	var t_coords := Vector2i(target.q, target.r)
@@ -548,11 +535,11 @@ func _unit_move_path(unit: Dictionary, target: Vector2i) -> Array:
 		var cur_dist: int = dist[cur]
 		for nb in HexUtil.neighbors(cur):
 			var t = tiles.get(nb)
-			if t == null or t.terrain == WATER or t.terrain == MOUNTAIN:
+			if t == null or t.terrain == Data.terrain_id("water") or t.terrain == Data.terrain_id("mountain"):
 				continue
 			if unit_at(nb.x, nb.y) != null:
 				continue
-			var new_dist: int = cur_dist + MOVE_COST[t.terrain]
+			var new_dist: int = cur_dist + Data.terrain(t.terrain).move_cost
 			if dist.has(nb) and dist[nb] <= new_dist:
 				continue
 			dist[nb] = new_dist
@@ -599,7 +586,7 @@ func walk_unit_toward_target(unit: Dictionary) -> bool:
 		if Vector2i(unit.q, unit.r) == target:
 			break
 		var t = tiles.get(step)
-		var cost: int = MOVE_COST[t.terrain]
+		var cost: int = Data.terrain(t.terrain).move_cost
 		if cost > unit.moves_left:
 			break
 		unit.q = step.x
@@ -639,23 +626,23 @@ func _resolve_attack(attacker: Dictionary, kind: String, target: Dictionary) -> 
 	var t_coords := Vector2i(target.q, target.r)
 	var dist := HexUtil.distance(me, t_coords)
 	if kind == "unit":
-		var def_bonus: int = TERRAIN_DEFENSE[int(tiles[t_coords].terrain)]
+		var def_bonus: int = Data.terrain(int(tiles[t_coords].terrain)).defense
 		var dmg: int = max(1, pwr - def_bonus)
 		target.hp -= dmg
-		_log("%s strikes %s (-%d hp)" % [atp.name, UNIT_TYPES[target.type].name, dmg])
+		_log("%s strikes %s (-%d hp)" % [atp.name, unit_def(target.type).name, dmg])
 		if target.hp <= 0:
 			_remove_unit(target)
-			_log("%s eliminates %s" % [atp.name, UNIT_TYPES[target.type].name])
+			_log("%s eliminates %s" % [atp.name, unit_def(target.type).name])
 		elif dist == 1 and target.hp > 0:
 			var tp = players[target.player]
 			var tpwr := unit_power(tp, target.type)
 			var retal: int = max(0, tpwr - 2)
 			if retal > 0:
 				attacker.hp -= retal
-				_log("%s retaliates for -%d hp" % [UNIT_TYPES[target.type].name, retal])
+				_log("%s retaliates for -%d hp" % [unit_def(target.type).name, retal])
 				if attacker.hp <= 0:
 					_remove_unit(attacker)
-					_log("%s is destroyed" % UNIT_TYPES[attacker.type].name)
+					_log("%s is destroyed" % unit_def(attacker.type).name)
 	elif kind == "city":
 		target.hp -= pwr
 		_log("%s shells %s (-%d hp)" % [atp.name, target.name, pwr])
@@ -682,11 +669,11 @@ func _destroy_city(city: Dictionary, destroyer_id: int) -> void:
 	var p = players[city.player]
 	p.cities.erase(city)
 	var center := Vector2i(city.q, city.r)
-	for n in HexUtil.around(center, CLAIM_RADIUS):
+	for n in HexUtil.around(center, claim_radius()):
 		var tile = tiles.get(n)
 		if tile == null:
 			continue
-		if tile.terrain == WATER or tile.terrain == MOUNTAIN:
+		if tile.terrain == Data.terrain_id("water") or tile.terrain == Data.terrain_id("mountain"):
 			continue
 		tile.owner = destroyer_id
 	if selection.get("id") == city.id:
@@ -724,7 +711,7 @@ func process_economy(player: Dictionary) -> void:
 		total_culture += yields.culture
 		total_science += yields.science
 		var need := city_food_need(c)
-		while c.food_stored >= need and c.pop < MAX_POP:
+		while c.food_stored >= need and c.pop < max_pop():
 			c.food_stored -= need
 			c.pop += 1
 			need = city_food_need(c)
@@ -747,7 +734,7 @@ func process_economy(player: Dictionary) -> void:
 			_log("%s learns %s!" % [player.name, tech_dict.name])
 	_ensure_current_tech(player)
 	# science victory
-	if player.techs.size() >= TECHS.size() and not game_over:
+	if player.techs.size() >= tech_list().size() and not game_over:
 		game_over = true
 		winner_id = player.id
 		_log("%s completes all technology and wins!" % player.name)
@@ -755,7 +742,7 @@ func process_economy(player: Dictionary) -> void:
 
 func train_unit(city: Dictionary, unit_type: String) -> bool:
 	var player = players[city.player]
-	var def = UNIT_TYPES[unit_type]
+	var def = unit_def(unit_type)
 	if not def is Dictionary:
 		return false
 	if player.prod_bank < def.cost:
@@ -771,7 +758,7 @@ func train_unit(city: Dictionary, unit_type: String) -> bool:
 		var t = tiles.get(n)
 		if t == null:
 			continue
-		if t.terrain == WATER or t.terrain == MOUNTAIN:
+		if t.terrain == Data.terrain_id("water") or t.terrain == Data.terrain_id("mountain"):
 			continue
 		if unit_at(n.x, n.y) != null:
 			continue
@@ -798,17 +785,17 @@ func founding_reason(player: Dictionary, tile_coords: Vector2i) -> String:
 	var tile = tiles.get(tile_coords)
 	if tile == null:
 		return "Invalid tile"
-	if tile.terrain == WATER:
+	if tile.terrain == Data.terrain_id("water"):
 		return "Cannot found a city on water"
-	if tile.terrain == MOUNTAIN:
+	if tile.terrain == Data.terrain_id("mountain"):
 		return "Cannot found a city on mountains"
 	if city_at(tile_coords.x, tile_coords.y) != null:
 		return "A city is already here"
 	if unit_at(tile_coords.x, tile_coords.y) != null:
 		return "Tile is occupied"
-	if player.prod_bank < FOUNDING_COST:
-		return "Need %d production bank (have %d)" % [FOUNDING_COST, player.prod_bank]
-	if player.cities.size() >= MAX_CITIES:
+	if player.prod_bank < founding_cost():
+		return "Need %d production bank (have %d)" % [founding_cost(), player.prod_bank]
+	if player.cities.size() >= max_cities():
 		return "City limit reached"
 	for p in players:
 		if not p.alive:
@@ -826,14 +813,14 @@ func found_city(player: Dictionary, tile_coords: Vector2i) -> bool:
 	if reason != "":
 		_log(reason)
 		return false
-	player.prod_bank -= FOUNDING_COST
+	player.prod_bank -= founding_cost()
 	var city = _create_city(player, tile_coords)
 	# claim area immediately
-	for n in HexUtil.around(tile_coords, CLAIM_RADIUS):
+	for n in HexUtil.around(tile_coords, claim_radius()):
 		var t = tiles.get(n)
 		if t == null:
 			continue
-		if t.terrain == WATER or t.terrain == MOUNTAIN:
+		if t.terrain == Data.terrain_id("water") or t.terrain == Data.terrain_id("mountain"):
 			continue
 		t.owner = player.id
 	var u = _add_unit_at(player, "warrior", tile_coords)
@@ -878,7 +865,7 @@ func _advance_turn() -> void:
 	update_fog()
 	var player: Dictionary = players[current_index]
 	for u in player.units:
-		u.moves_left = UNIT_TYPES[u.type].move
+		u.moves_left = unit_def(u.type).move
 		u.attacked = false
 	_ensure_current_tech(player)
 	_log("— Turn %d: %s —" % [turn_number, player.name])
@@ -920,14 +907,14 @@ func _unit_alive(unit: Dictionary) -> bool:
 	return owner_players.units.has(unit)
 
 func _ai_found_city(player: Dictionary) -> void:
-	if player.prod_bank < FOUNDING_COST:
+	if player.prod_bank < founding_cost():
 		return
-	if player.cities.size() >= MAX_CITIES:
+	if player.cities.size() >= max_cities():
 		return
 	var candidates: Array[Vector2i] = []
 	var own_cities = player.cities
 	for tile in tiles.values():
-		if tile.terrain == WATER or tile.terrain == MOUNTAIN:
+		if tile.terrain == Data.terrain_id("water") or tile.terrain == Data.terrain_id("mountain"):
 			continue
 		var coords := Vector2i(tile.q, tile.r)
 		if city_at(coords.x, coords.y) != null:
@@ -966,12 +953,15 @@ func _ai_build(player: Dictionary) -> void:
 	for c in player.cities:
 		if c.pop > best_city.pop:
 			best_city = c
-	# choose unit type
-	var type := "warrior"
-	if player.prod_bank >= 45 and player.techs.has("Engineering"):
-		type = "knight"
-	elif player.prod_bank >= 25 and turn_number >= 4:
-		type = "archer"
+	# choose unit type (tuning from data/config.yaml)
+	var ai: Dictionary = Data.config.get("ai", {})
+	var type: String = String(ai.get("start_unit_type", "warrior"))
+	var heavy_unit: String = String(ai.get("heavy_unit", "knight"))
+	var heavy_req: String = String(ai.get("heavy_unit_req", ""))
+	if player.prod_bank >= int(ai.get("heavy_min_bank", 45)) and (heavy_req == "" or player.techs.has(heavy_req)):
+		type = heavy_unit
+	elif player.prod_bank >= int(ai.get("ranged_min_bank", 25)) and turn_number >= int(ai.get("ranged_min_turn", 4)):
+		type = String(ai.get("ranged_unit", "archer"))
 	if train_unit(best_city, type):
 		pass
 
@@ -1139,7 +1129,7 @@ func _save_binary_to_file(path: String) -> bool:
 
 func _save_yaml_to_file(path: String) -> bool:
 	var text := "# Hex Empire Ascii save (.hea) - format version %d\n" % HEB_VERSION
-	text += "\n".join(_yaml_emit(_build_payload(), 0))
+	text += YamlUtil.write(_build_payload())
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -1176,319 +1166,10 @@ func _load_yaml_from_file(path: String) -> bool:
 		return false
 	var text := f.get_as_text()
 	f.close()
-	var payload = _parse_yaml(text)
+	var payload = YamlUtil.parse(text)
 	if payload == null:
 		return false
 	return _commit_payload(payload)
-
-# ---------- Minimal YAML writer/reader (.hea) --------------
-# Emits a strict 2-space-indented block-style subset:
-#   mappings, nested mappings and arrays, scalars, inline [] for empty arrays.
-# Specials are written double-quoted with escapes; everything else bare.
-
-func _yaml_emit(value, indent: int) -> Array[String]:
-	var pad := ""
-	for _i in range(indent):
-		pad += "  "
-	var lines := []
-	if value is Dictionary:
-		if value.is_empty():
-			return [pad + "{}"]
-		for key in value:
-			var v = value[key]
-			if v is Dictionary:
-				if v.is_empty():
-					lines.append(pad + str(key) + ": {}")
-				else:
-					lines.append(pad + str(key) + ":")
-					lines.append_array(_yaml_emit(v, indent + 1))
-			elif v is Array:
-				if v.is_empty():
-					lines.append(pad + str(key) + ": []")
-				elif v[0] is Dictionary:
-					lines.append(pad + str(key) + ":")
-					for item in v:
-						var inner = _yaml_emit(item, indent + 2)
-						lines.append(pad + "  - " + inner[0].substr((indent + 2) * 2))
-						for k in range(1, inner.size()):
-							lines.append(inner[k])
-				else:
-					lines.append(pad + str(key) + ":")
-					for item in v:
-						lines.append(pad + "  - " + _yaml_scalar_str(item))
-			else:
-				lines.append(pad + str(key) + ": " + _yaml_scalar_str(v))
-		return lines
-	return lines
-
-func _yaml_is_int_like(s: String) -> bool:
-	if s.is_empty():
-		return false
-	var i := 0
-	if s[0] == "-":
-		i = 1
-	if i >= s.length():
-		return false
-	while i < s.length():
-		var c := s[i]
-		if c < "0" or c > "9":
-			return false
-		i += 1
-	return true
-
-func _yaml_is_float_like(s: String) -> bool:
-	var i := 0
-	if s.length() > 0 and s[0] == "-":
-		i = 1
-	var digits := 0
-	while i < s.length() and s[i] >= "0" and s[i] <= "9":
-		i += 1
-		digits += 1
-	if digits == 0:
-		return false
-	if i < s.length() and s[i] == ".":
-		i += 1
-		var d := 0
-		while i < s.length() and s[i] >= "0" and s[i] <= "9":
-			i += 1
-			d += 1
-		if d == 0:
-			return false
-	if i < s.length() and (s[i] == "e" or s[i] == "E"):
-		i += 1
-		if i < s.length() and (s[i] == "-" or s[i] == "+"):
-			i += 1
-		var d2 := 0
-		while i < s.length() and s[i] >= "0" and s[i] <= "9":
-			i += 1
-			d2 += 1
-		if d2 == 0:
-			return false
-	return i == s.length()
-
-func _yaml_safe_bare(s: String) -> bool:
-	if s.is_empty():
-		return false
-	if s != s.strip_edges():
-		return false
-	var first := s[0]
-	if not ((first >= "A" and first <= "Z") or (first >= "a" and first <= "z") or first == "_"):
-		return false
-	for i in range(s.length()):
-		var c := s[i]
-		if not ((c >= "A" and c <= "Z") or (c >= "a" and c <= "z") or (c >= "0" and c <= "9") 				or c == " " or c == "_" or c == "-" or c == "." or c == "," or c == "/" or c == "(" or c == ")"):
-			return false
-	var lower := s.to_lower()
-	if lower == "true" or lower == "false" or lower == "null" or lower == "~" 			or lower == "yes" or lower == "no" or lower == "on" or lower == "off":
-		return false
-	if _yaml_is_int_like(s) or _yaml_is_float_like(s):
-		return false
-	return true
-
-func _yaml_quote(s: String) -> String:
-	var out := "\""
-	for i in range(s.length()):
-		var c := s[i]
-		match c:
-			"\\": out += "\\\\"
-			"\"": out += "\\\""
-			"\n": out += "\\n"
-			"\t": out += "\\t"
-			"\r": out += "\\r"
-			_: out += c
-	out += "\""
-	return out
-
-func _yaml_scalar_str(v) -> String:
-	if v == null:
-		return "[]"
-	if v is bool:
-		return "true" if v else "false"
-	if v is int:
-		return str(v)
-	if v is float:
-		var digits := "%.6f" % v
-		var dot := digits.find(".")
-		if dot != -1:
-			while digits.length() > 0 and digits[digits.length() - 1] == "0":
-				digits = digits.substr(0, digits.length() - 1)
-			if digits[digits.length() - 1] == ".":
-				digits += "0"
-		return digits
-	if v is String:
-		if _yaml_safe_bare(v):
-			return v
-		return _yaml_quote(v)
-	return _yaml_quote(str(v))
-
-func _yaml_parse_scalar(text: String):
-	var t := text.strip_edges()
-	if t.is_empty():
-		return null
-	if t.begins_with("\""):
-		var out := ""
-		var i := 1
-		var len := t.length()
-		if len < 2 or t[len - 1] != "\"":
-			return null
-		while i < len - 1:
-			var c := t[i]
-			if c == "\\":
-				if i + 1 >= len - 1:
-					return null
-				var esc := t[i + 1]
-				match esc:
-					"n": out += "\n"
-					"t": out += "\t"
-					"r": out += "\r"
-					"\\": out += "\\"
-					"\"": out += "\""
-					_: return null
-				i += 2
-			else:
-				out += c
-				i += 1
-		return out
-	if t == "true" or t == "false":
-		return t == "true"
-	if t == "null" or t == "~":
-		return null
-	if t == "{}":
-		return {}
-	if _yaml_is_int_like(t):
-		return int(t)
-	if _yaml_is_float_like(t):
-		return float(t)
-	return t
-
-func _yaml_is_kv(content: String) -> bool:
-	var colon := content.find(":")
-	if colon <= 0:
-		return false
-	var key := content.substr(0, colon)
-	for i in range(key.length()):
-		var c := key[i]
-		if not ((c >= "A" and c <= "Z") or (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_"):
-			return false
-	return true
-
-func _parse_yaml(text: String):
-	var entries: Array = []
-	for raw in text.split("\n"):
-		var trimmed := raw.strip_edges()
-		if trimmed.is_empty():
-			continue
-		if trimmed.begins_with("#"):
-			continue
-		var indent := raw.length() - raw.lstrip(" ").length()
-		entries.append([indent, trimmed])
-	var pos := 0
-	var value = _yaml_parse_block(entries, pos, 0)
-	if value == null:
-		return null
-	if value[1] != entries.size():
-		return null
-	return value[0]
-
-func _yaml_parse_block(entries: Array, pos: int, indent: int):
-	if pos >= entries.size():
-		return null
-	var line: Array = entries[pos]
-	var content: String = line[1]
-	if content.begins_with("- "):
-		return _yaml_parse_array(entries, pos, indent)
-	return _yaml_parse_mapping(entries, pos, indent)
-
-func _yaml_parse_array(entries: Array, pos: int, indent: int):
-	var arr := []
-	while pos < entries.size():
-		var line: Array = entries[pos]
-		var indent_now: int = line[0]
-		var content: String = line[1]
-		if indent_now != indent or not content.begins_with("- "):
-			break
-		content = content.substr(2).strip_edges()
-		pos += 1
-		if _yaml_is_kv(content):
-			var colon := content.find(":")
-			var key := content.substr(0, colon)
-			var rest := content.substr(colon + 1).strip_edges()
-			var item := {}
-			if rest == "[]":
-				item[key] = []
-			elif rest.is_empty():
-				if pos < entries.size() and (entries[pos] as Array)[0] > indent:
-					var parsed = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
-					if parsed == null:
-						return null
-					item[key] = parsed[0]
-					pos = parsed[1]
-				else:
-					item[key] = null
-			else:
-				item[key] = _yaml_parse_scalar(rest)
-			# continuation keys of this item
-			while pos < entries.size():
-				var cl: Array = entries[pos]
-				var ind2: int = cl[0]
-				var c2: String = cl[1]
-				if ind2 <= indent or c2.begins_with("- "):
-					break
-				var colon2 := c2.find(":")
-				if colon2 <= 0:
-					return null
-				var k2 := c2.substr(0, colon2)
-				var r2 := c2.substr(colon2 + 1).strip_edges()
-				pos += 1
-				if r2 == "[]":
-					item[k2] = []
-				elif r2.is_empty():
-					if pos < entries.size() and (entries[pos] as Array)[0] > indent:
-						var parsed2 = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
-						if parsed2 == null:
-							return null
-						item[k2] = parsed2[0]
-						pos = parsed2[1]
-					else:
-						item[k2] = null
-				else:
-					item[k2] = _yaml_parse_scalar(r2)
-			arr.append(item)
-		else:
-			var sv = _yaml_parse_scalar(content)
-			if sv == null:
-				return null
-			arr.append(sv)
-	return [arr, pos]
-
-func _yaml_parse_mapping(entries: Array, pos: int, indent: int):
-	var map := {}
-	while pos < entries.size():
-		var line: Array = entries[pos]
-		var indent_now: int = line[0]
-		var content: String = line[1]
-		if indent_now != indent or content.begins_with("- "):
-			break
-		var colon := content.find(":")
-		if colon <= 0:
-			return null
-		var key := content.substr(0, colon)
-		var rest := content.substr(colon + 1).strip_edges()
-		pos += 1
-		if rest == "[]":
-			map[key] = []
-		elif rest.is_empty():
-			if pos < entries.size() and (entries[pos] as Array)[0] > indent:
-				var parsed = _yaml_parse_block(entries, pos, (entries[pos] as Array)[0])
-				if parsed == null:
-					return null
-				map[key] = parsed[0]
-				pos = parsed[1]
-			else:
-				map[key] = null
-		else:
-			map[key] = _yaml_parse_scalar(rest)
-	return [map, pos]
 
 func _commit_payload(payload) -> bool:
 	if not (payload is Dictionary):

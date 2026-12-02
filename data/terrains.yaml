@@ -1,0 +1,57 @@
+# Landscape tile (terrain) definitions for Hex Empire.
+# Each terrain has a stable integer id used by the map save format.
+terrains:
+  water:
+    id: 0
+    name: Water
+    color: [0.086, 0.25, 0.47]
+    defense: 0
+    move_cost: -1
+    base_food: 0
+    base_prod: 0
+    base_culture: 0
+  grass:
+    id: 1
+    name: Grassland
+    color: [0.30, 0.55, 0.27]
+    defense: 0
+    move_cost: 1
+    base_food: 3
+    base_prod: 2
+    base_culture: 0
+  forest:
+    id: 2
+    name: Forest
+    color: [0.16, 0.40, 0.22]
+    defense: 2
+    move_cost: 2
+    base_food: 2
+    base_prod: 2
+    base_culture: 1
+  hills:
+    id: 3
+    name: Hills
+    color: [0.52, 0.44, 0.28]
+    defense: 1
+    move_cost: 2
+    base_food: 1
+    base_prod: 3
+    base_culture: 0
+  mountain:
+    id: 4
+    name: Mountain
+    color: [0.42, 0.40, 0.40]
+    defense: 3
+    move_cost: -1
+    base_food: 0
+    base_prod: 0
+    base_culture: 0
+  desert:
+    id: 5
+    name: Desert
+    color: [0.76, 0.65, 0.42]
+    defense: 1
+    move_cost: 1
+    base_food: 1
+    base_prod: 2
+    base_culture: 1

@@ -1,0 +1,46 @@
+# Technology tree for Hex Empire.
+# Entries are ordered; each list of prereq names must be defined above.
+techs:
+  - name: Agriculture
+    cost: 20
+    prereq: []
+    food: 2
+    desc: "+2 food per city"
+  - name: Pottery
+    cost: 25
+    prereq: []
+    culture: 2
+    desc: "+2 culture per city"
+  - name: Engineering
+    cost: 30
+    prereq: []
+    prod: 2
+    desc: "+2 production per city"
+  - name: Writing
+    cost: 30
+    prereq: []
+    science: 2
+    desc: "+2 science per city"
+  - name: Bronze Working
+    cost: 45
+    prereq: ["Agriculture", "Pottery"]
+    unit_power: 1
+    desc: "Units +1 power"
+  - name: Architecture
+    cost: 45
+    prereq: ["Engineering"]
+    food: 1
+    culture: 1
+    desc: "+1 food and +1 culture per city"
+  - name: Philosophy
+    cost: 60
+    prereq: ["Writing", "Bronze Working"]
+    science: 2
+    culture: 1
+    desc: "+2 science, +1 culture per city"
+  - name: Mathematics
+    cost: 75
+    prereq: ["Philosophy", "Architecture"]
+    science: 3
+    food: 1
+    desc: "+3 science, +1 food per city"

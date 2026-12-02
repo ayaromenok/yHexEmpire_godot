@@ -1,0 +1,85 @@
+# Game-wide configuration for Hex Empire.
+# Top-level keys are exported as Data.config.*
+map_radius: 13
+hex_size: 46.0
+city_vision_radius: 4
+unit_vision_radius: 3
+claim_radius: 2
+founding_cost: 30
+max_pop: 15
+max_cities: 9
+
+# Player roster: index 0 is the human player.
+players:
+  - name: "You"
+    color: [0.25, 0.62, 0.94]
+    is_human: true
+  - name: "Crimson Legion"
+    color: [0.92, 0.34, 0.26]
+    is_human: false
+  - name: "Verdant Hand"
+    color: [0.17, 0.78, 0.69]
+    is_human: false
+  - name: "Obsidian Pact"
+    color: [0.62, 0.33, 0.90]
+    is_human: false
+
+# City name pool (cycled by city counter).
+city_names:
+  - Ashford
+  - Blackpool
+  - Karradeep
+  - Vance
+  - Osthaven
+  - Rivian
+  - Maldor
+  - Dunmoor
+  - Crystalhold
+  - Eversmere
+  - Grimshaw
+  - Highgate
+  - Emberfast
+  - Thornvell
+  - Lakemere
+  - Oakcrest
+  - Stonebridge
+  - Fairhaven
+  - Ironhold
+  - Mistford
+  - Silverbrook
+  - Dawnport
+  - Frostgate
+  - Valeheart
+  - Emberstone
+  - Redmond
+  - Sunspire
+  - Deepwater
+  - Goldenford
+
+# Terrain generation tuning.
+generation:
+  elev_water_max: 0.33
+  elev_mountain_min: 0.70
+  elev_hills_min: 0.56
+  moist_desert_min: 0.62
+  moist_forest_min: 0.40
+  elev_scale: 0.20
+  elev_offset: 100.0
+  moist_scale: 0.24
+  moist_offset: 500.0
+  elev_octaves: 4
+  moist_octaves: 3
+  seed_scale: 3.7
+  seed_offset: 700.0
+  min_spawn_distance: 5.0
+  spawn_carve_radius: 2
+
+# AI behavior tuning.
+ai:
+  start_unit_type: "warrior"
+  heavy_unit: "knight"
+  heavy_unit_req: "Engineering"
+  heavy_min_bank: 45
+  ranged_unit: "archer"
+  ranged_min_bank: 25
+  ranged_min_turn: 4

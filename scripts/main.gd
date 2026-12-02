@@ -186,7 +186,7 @@ func _build_ui() -> void:
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	top_right_buttons.add_child(end_turn_button)
 
-	founding_button = _make_button("Found City  (30)", 160, 38, Color(0.18, 0.42, 0.30), TEXT_MAIN)
+	founding_button = _make_button("Found City  (%d)" % Data.config.founding_cost, 160, 38, Color(0.18, 0.42, 0.30), TEXT_MAIN)
 	founding_button.pressed.connect(_on_founding_toggled)
 	top_right_buttons.add_child(founding_button)
 
@@ -531,7 +531,7 @@ func _build_hover_text(coords: Vector2i) -> String:
 	var tile = Game.tiles.get(coords)
 	if tile == null:
 		return ""
-	var lines := ["[color=#ffd27a]%s[/color] [color=#8a93a5](%d,%d)[/color]" % [Game.TERRAIN_NAMES[tile.terrain], coords.x, coords.y]]
+	var lines := ["[color=#ffd27a]%s[/color] [color=#8a93a5](%d,%d)[/color]" % [Data.terrain(tile.terrain).name, coords.x, coords.y]]
 	if not tile.explored:
 		lines.append("[color=#8a93a5]Undiscovered tile[/color]")
 		return "\n".join(lines)
@@ -540,9 +540,9 @@ func _build_hover_text(coords: Vector2i) -> String:
 	var owner_name := "Neutral"
 	if tile.owner >= 0 and tile.owner < Game.players.size():
 		owner_name = Game.players[tile.owner].name
-	var move_cost = Game.MOVE_COST[tile.terrain]
+	var move_cost = Data.terrain(tile.terrain).move_cost
 	var move_text := "Impassable" if move_cost < 0 else "%d" % move_cost
-	lines.append("Owner: %s  Def: +%d  Move: %s" % [owner_name, Game.TERRAIN_DEFENSE[tile.terrain], move_text])
+	lines.append("Owner: %s  Def: +%d  Move: %s" % [owner_name, Data.terrain(tile.terrain).defense, move_text])
 	var city = Game.city_at(coords.x, coords.y)
 	if city != null and tile.visible:
 		var cp = Game.players[city.player]
@@ -550,7 +550,7 @@ func _build_hover_text(coords: Vector2i) -> String:
 	var unit = Game.unit_at(coords.x, coords.y)
 	if unit != null and tile.visible:
 		var up = Game.players[unit.player]
-		var def = Game.UNIT_TYPES[unit.type]
+		var def = Data.unit(unit.type)
 		lines.append("[color=%s]%s[/color] HP %d/%d · P%d (%s)" % [up.color.to_html(), def.name, unit.hp, unit.max_hp, Game.unit_power(up, unit.type), up.name])
 		if unit.player == 0:
 			lines.append("[color=#8a93a5]Moves left: %d[/color]" % unit.moves_left)
@@ -566,8 +566,8 @@ func _refresh_top() -> void:
 	else:
 		top_center_label.text = "Turn %d  •  %s" % [Game.turn_number, p.name]
 	end_turn_button.disabled = Game.ui_locked or not p.is_human or Game.game_over
-	founding_button.disabled = Game.ui_locked or not p.is_human or Game.game_over or p.prod_bank < 30
-	founding_button.text = "Cancel Founding" if Game.founding_mode else "Found City  (30)"
+	founding_button.disabled = Game.ui_locked or not p.is_human or Game.game_over or p.prod_bank < Data.config.founding_cost
+	founding_button.text = "Cancel Founding" if Game.founding_mode else "Found City  (%d)" % Data.config.founding_cost
 
 func _refresh_summary() -> void:
 	var p := Game.current_player()
@@ -584,7 +584,7 @@ func _refresh_summary() -> void:
 		Game.current_tech_dict(p).cost if not Game.current_tech_dict(p).is_empty() else 0,
 		p.culture,
 		techs,
-		Game.TECHS.size()
+		Data.techs.size()
 	]
 
 func _player_pop(p: Dictionary) -> int:
@@ -653,7 +653,7 @@ func _build_unit_panel(sel: Dictionary) -> void:
 		selected_box.add_child(l)
 		return
 	var p = Game.players[unit.player]
-	var def = Game.UNIT_TYPES[unit.type]
+	var def = Data.unit(unit.type)
 	var name_label = Label.new()
 	name_label.add_theme_font_size_override("font_size", 18)
 	name_label.add_theme_color_override("font_color", p.color)
@@ -681,7 +681,7 @@ func _build_unit_panel(sel: Dictionary) -> void:
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	selected_box.add_child(stats)
 
-	var terrain_name = Game.TERRAIN_NAMES[Game.tiles[Vector2i(unit.q, unit.r)].terrain]
+	var terrain_name = Data.terrain(Game.tiles[Vector2i(unit.q, unit.r)].terrain).name
 	var terrain_label = Label.new()
 	terrain_label.add_theme_font_size_override("font_size", 12)
 	terrain_label.add_theme_color_override("font_color", TEXT_DIM)
@@ -749,8 +749,8 @@ func _build_city_panel(sel: Dictionary) -> void:
 	train_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	selected_box.add_child(train_header)
 
-	for key in Game.UNIT_TYPES:
-		var def = Game.UNIT_TYPES[key]
+	for key in Data.units:
+		var def = Data.units[key]
 		var b = _make_button("%s  ·  %d  (P%d)" % [def.name, def.cost, def.power], 320, 30, PANEL_ALT, TEXT_MAIN)
 		var owned = Game.available_techs(p)
 		var tech_ok = def.req == "" or p.techs.has(def.req)
@@ -773,7 +773,7 @@ func _build_tile_panel(sel: Dictionary) -> void:
 		l.text = "Out of bounds"
 		selected_box.add_child(l)
 		return
-	var terrain_name = Game.TERRAIN_NAMES[tile.terrain]
+	var terrain_name = Data.terrain(tile.terrain).name
 	var owner_name = "Neutral"
 	if tile.owner >= 0 and tile.owner < Game.players.size():
 		owner_name = Game.players[tile.owner].name
@@ -786,10 +786,10 @@ func _build_tile_panel(sel: Dictionary) -> void:
 	var info = Label.new()
 	info.add_theme_font_size_override("font_size", 14)
 	info.add_theme_color_override("font_color", TEXT_DIM)
-	var movc = Game.MOVE_COST[tile.terrain]
+	var movc = Data.terrain(tile.terrain).move_cost
 	var mov_text = "Impassable" if movc < 0 else "%d" % movc
 	var owner_color = Game.players[tile.owner].color if tile.owner >= 0 and tile.owner < Game.players.size() else TEXT_DIM
-	info.text = "Owner: %s\nDefense: +%d  •  Move cost: %s" % [owner_name, Game.TERRAIN_DEFENSE[tile.terrain], mov_text]
+	info.text = "Owner: %s\nDefense: +%d  •  Move cost: %s" % [owner_name, Data.terrain(tile.terrain).defense, mov_text]
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	selected_box.add_child(info)
 	# find city/unit on the tile
@@ -804,7 +804,7 @@ func _build_tile_panel(sel: Dictionary) -> void:
 		selected_box.add_child(c_label)
 	if unit != null:
 		var u_label = Label.new()
-		var def = Game.UNIT_TYPES[unit.type]
+		var def = Data.unit(unit.type)
 		u_label.add_theme_font_size_override("font_size", 14)
 		u_label.add_theme_color_override("font_color", Game.players[unit.player].color)
 		u_label.text = "🛡 %s  HP %d/%d  (P%d)" % [def.name, unit.hp, unit.max_hp, Game.unit_power(Game.players[unit.player], unit.type)]
@@ -833,7 +833,7 @@ func _style_progress_green(bar: ProgressBar) -> void:
 func _refresh_techs() -> void:
 	_clear_children(tech_box)
 	var p := Game.current_player()
-	for tech in Game.TECHS:
+	for tech in Data.techs:
 		var status := "locked"
 		var avail = Game.available_techs(p)
 		var in_avail := false

@@ -1,0 +1,30 @@
+# Unit type definitions for Hex Empire.
+# Keys are stable identifiers referenced by game logic (e.g. "warrior").
+units:
+  warrior:
+    name: Warrior
+    cost: 15
+    power: 3
+    hp: 10
+    move: 2
+    range: 1
+    req: ""
+    desc: "Cheap and hardy. Close combat."
+  archer:
+    name: Archer
+    cost: 25
+    power: 2
+    hp: 8
+    move: 2
+    range: 2
+    req: ""
+    desc: "Ranged attack from 2 tiles."
+  knight:
+    name: Knight
+    cost: 45
+    power: 5
+    hp: 14
+    move: 3
+    range: 1
+    req: "Engineering"
+    desc: "Mobile heavy cavalry. Requires Engineering."

@@ -38,7 +38,7 @@ A Civ6-like 4X turn-based strategic game built with Godot 4 (GDScript).
 
 - Cities start at population 1; food growth every ~14 turn-food (grows over time)
 - Units are built from the player production bank (per-city production adds to it)
-- Warrior (12 prod), Archer (20 prod), Knight (35 prod, requires Engineering)
+- Warrior (15 prod), Archer (25 prod), Knight (45 prod, requires Engineering)
 
 ## Tests
 
@@ -46,13 +46,38 @@ Headless smoke test (drives 12 turns of AI-vs-AI + human idle):
 
     godot --headless --path . scenes/smoke_test.tscn
 
+Headless data validation test (YAML files load + save/load round-trip):
+
+    godot --headless --path . scenes/data_test.tscn --quit-after 1500
+
 ## Project layout
 
-- `scripts/hex.gd` — axial hex math (distance, neighbors, pixel conversion)
-- `scripts/noise.gd` — seeded value noise + fbm
-- `scripts/game.gd` — game state singleton (autoload `Game`): map gen,
-  economy, combat, fog, AI, turn flow
-- `scripts/map_view.gd` — canvas-based hex rendering + camera (pan/zoom)
-- `scripts/main.gd` — main scene: UI (sidebar, log, overlay) & input routing
+The code is split into three layers:
+
+- **Data** — YAML files under `data/` (edit these to rebalance the game):
+  - `data/terrains.yaml` — landscape tiles (name, color, defense, move cost,
+    base food/production/culture)
+  - `data/units.yaml` — unit types (name, cost, power, hp, move, range,
+    required tech, description)
+  - `data/techs.yaml` — the technology tree (cost, prerequisites, effects,
+    descriptions)
+  - `data/config.yaml` — game-wide config: map size/hex size, vision and
+    claim radii, founding cost, population cap, city limit, player roster
+    (name, color, human/AI), city name pool, terrain generation tuning, AI
+    behavior tuning
+  - `scripts/data.gd` — loads those files; exposes them as a global `Data`
+    autoload singleton (terrains/units/techs by key, config values)
+- **Game logic** — `scripts/game.gd` (autoload `Game`) plus `scripts/hex.gd`
+  (axial hex math) and `scripts/noise.gd` (seeded value noise). Pure game
+  rules: map generation, economy, combat, fog, AI, turn flow, save/load.
+  No rendering code, no hardcoded game data.
+- **UI** — `scripts/map_view.gd` (canvas-based hex rendering + camera pan/zoom)
+  and `scripts/main.gd` (main scene: sidebar, log, overlay, input routing).
+  Reads static data from `Data` and live state from `Game`.
+
+Both layers share `scripts/yaml.gd` — a minimal block-style YAML reader/writer
+used for the data files and for `.hea` save files (`.heb` remains binary).
+
 - `scenes/main.tscn` — main game scene
-- `tests/` — (unused helper) smoke test lives in `scenes/smoke_test.tscn`
+- `scenes/smoke_test.tscn` — smoke test scene (headless)
+- `scenes/data_test.tscn` — data validation scene (headless)

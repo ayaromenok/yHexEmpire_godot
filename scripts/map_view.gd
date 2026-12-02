@@ -32,7 +32,7 @@ func compute_world_bounds() -> Rect2:
 		return Rect2(0, 0, 1, 1)
 	var min_p := Vector2(1e9, 1e9)
 	var max_p := Vector2(-1e9, -1e9)
-	var size := Game.HEX_SIZE
+	var size: float = Data.config.hex_size
 	for key in Game.tiles:
 		var p := HexUtil.hex_to_pixel(key.x, key.y, size)
 		min_p = Vector2(min(min_p.x, p.x - size), min(min_p.y, p.y - size))
@@ -91,7 +91,7 @@ func _emit_hover(screen_pos: Vector2) -> void:
 	if Game.tiles.is_empty():
 		return
 	var world_pos := screen_to_world(screen_pos)
-	var hover := HexUtil.pixel_to_hex(world_pos, Game.HEX_SIZE)
+	var hover := HexUtil.pixel_to_hex(world_pos, Data.config.hex_size)
 	if not Game.tiles.has(hover):
 		return
 	tile_hovered.emit(hover, screen_pos)
@@ -100,7 +100,7 @@ func _emit_click(screen_pos: Vector2) -> void:
 	if Game.ui_locked:
 		return
 	var world_pos := screen_to_world(screen_pos)
-	var hex = HexUtil.pixel_to_hex(world_pos, Game.HEX_SIZE)
+	var hex = HexUtil.pixel_to_hex(world_pos, Data.config.hex_size)
 	if not Game.tiles.has(hex):
 		return
 	tile_clicked.emit(hex)
@@ -111,7 +111,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.055, 0.065, 0.10))
 	if Game.tiles.is_empty():
 		return
-	var size := Game.HEX_SIZE
+	var size: float = Data.config.hex_size
 	var sel = Game.selection
 	var human_turn: bool = not Game.game_over and Game.current_player().is_human and not Game.ui_locked
 
@@ -153,10 +153,10 @@ func _draw() -> void:
 			ps = center + (ps - center) * 0.955
 			pts.append(ps)
 		var terrain: int = tile.terrain
-		var base: Color = Game.TERRAIN_COLORS[terrain]
+		var base: Color = Data.terrain(terrain).color
 		var vary: float = (tile.seed - 0.5) * 0.12
 		var color := Color(base.r * (1.0 + vary), base.g * (1.0 + vary), base.b * (1.0 + vary))
-		if terrain == Game.WATER:
+		if terrain == Data.terrain_id("water"):
 			color = Color(base.r * (0.92 + tile.seed * 0.16), base.g * (0.92 + tile.seed * 0.16), base.b * (0.94 + tile.seed * 0.12))
 		draw_polygon(pts, PackedColorArray([color]))
 		# grid stroke
