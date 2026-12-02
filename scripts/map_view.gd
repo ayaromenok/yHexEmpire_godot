@@ -13,8 +13,19 @@ var _press_pos := Vector2.ZERO
 var _press_time := 0.0
 var _dragging := false
 
+var move_turns_label: Label
+
 func _ready() -> void:
 	_fit_to_screen()
+	move_turns_label = Label.new()
+	move_turns_label.visible = false
+	move_turns_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	move_turns_label.custom_minimum_size = Vector2(28, 28)
+	move_turns_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	move_turns_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	move_turns_label.add_theme_font_size_override("font_size", 18)
+	move_turns_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	add_child(move_turns_label)
 
 func _fit_to_screen() -> void:
 	var vp := get_viewport_rect().size
@@ -220,7 +231,8 @@ func _draw() -> void:
 			pts3.append(ps)
 		draw_polyline(pts3, Color(1.0, 0.85, 0.35, 0.95), 3.0, true)
 
-	# move-plan: highlight target tile + draw path polyline
+	# move-plan: highlight target tile + draw path polyline + turn-count badge
+	move_turns_label.visible = false
 	if selected_unit != null:
 		var mt = selected_unit.get("move_target", null)
 		if mt != null and Game.tiles.has(mt):
@@ -242,6 +254,14 @@ func _draw() -> void:
 				for step in path:
 					pts5.append(world_to_screen(HexUtil.hex_to_pixel(step.x, step.y, size)))
 				draw_polyline(pts5, Color(0.35, 0.9, 0.95, 0.8), 3.0, false)
+			var turns := Game.turns_to_target(selected_unit, mt)
+			if turns > 0 and not path.is_empty():
+				var badge_radius := size * zoom * 0.42
+				draw_circle(tc, badge_radius, Color(0.05, 0.10, 0.12, 0.85))
+				draw_arc(tc, badge_radius, 0.0, TAU, 32, Color(0.35, 0.9, 0.95, 0.95), 2.5)
+				move_turns_label.text = "%d" % turns
+				move_turns_label.position = tc - Vector2(14.0, 14.0)
+				move_turns_label.visible = true
 
 	# cities
 	for p in Game.players:

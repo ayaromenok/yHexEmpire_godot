@@ -563,6 +563,38 @@ func _unit_move_path(unit: Dictionary, target: Vector2i) -> Array:
 	path.reverse()
 	return path
 
+## How many turns until the unit reaches the target tile (via multi-turn move plans).
+## Returns 0 if already there, -1 if there is no path to the target.
+func turns_to_target(unit: Dictionary, target: Vector2i) -> int:
+	if unit == null or target == null or not tiles.has(target):
+		return -1
+	var start := Vector2i(unit.q, unit.r)
+	if start == target:
+		return 0
+	var path := _unit_move_path(unit, target)
+	if path.is_empty():
+		return -1
+	var head := 0
+	var budget: int = unit.moves_left
+	var move_per_turn: int = unit_def(unit.type).move
+	var turns := 0
+	while head < path.size():
+		if budget <= 0:
+			turns += 1
+			budget = move_per_turn
+		var step: Vector2i = path[head]
+		var t = tiles.get(step)
+		if t == null:
+			return -1
+		var cost: int = Data.terrain(t.terrain).move_cost
+		if cost > budget:
+			# this step can't be reached this turn; start a new one with full budget
+			budget = 0
+			continue
+		head += 1
+		budget -= cost
+	return turns
+
 func set_move_target(unit: Dictionary, target: Vector2i) -> void:
 	if unit == null or not tiles.has(target):
 		return
