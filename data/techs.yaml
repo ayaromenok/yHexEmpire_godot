@@ -1,5 +1,7 @@
 # Technology tree for Hex Empire.
-# Entries are ordered; each list of prereq names must be defined above.
+# Entries are ordered by stage, from earliest to latest:
+#   Agriculture -> Pottery -> Bronze Working (or Writing) -> Philosophy / Mathematics -> Engineering -> Architecture
+# Each list of prereq names must be defined above.
 techs:
   - name: Agriculture
     cost: 20
@@ -8,39 +10,39 @@ techs:
     desc: "+2 food per city"
   - name: Pottery
     cost: 25
-    prereq: []
+    prereq: ["Agriculture"]
     culture: 2
     desc: "+2 culture per city"
-  - name: Engineering
-    cost: 30
-    prereq: []
-    prod: 2
-    desc: "+2 production per city"
-  - name: Writing
-    cost: 30
-    prereq: []
-    science: 2
-    desc: "+2 science per city"
   - name: Bronze Working
     cost: 45
-    prereq: ["Agriculture", "Pottery"]
+    prereq: ["Pottery"]
     unit_power: 1
     desc: "Units +1 power"
+  - name: Writing
+    cost: 30
+    prereq: ["Pottery"]
+    science: 2
+    desc: "+2 science per city"
+  - name: Philosophy
+    cost: 60
+    prereq: ["Bronze Working", "Writing"]
+    science: 2
+    culture: 1
+    desc: "+2 science, +1 culture per city"
+  - name: Mathematics
+    cost: 75
+    prereq: ["Bronze Working", "Writing"]
+    science: 3
+    food: 1
+    desc: "+3 science, +1 food per city"
+  - name: Engineering
+    cost: 30
+    prereq: ["Mathematics"]
+    prod: 2
+    desc: "+2 production per city"
   - name: Architecture
     cost: 45
     prereq: ["Engineering"]
     food: 1
     culture: 1
     desc: "+1 food and +1 culture per city"
-  - name: Philosophy
-    cost: 60
-    prereq: ["Writing", "Bronze Working"]
-    science: 2
-    culture: 1
-    desc: "+2 science, +1 culture per city"
-  - name: Mathematics
-    cost: 75
-    prereq: ["Philosophy", "Architecture"]
-    science: 3
-    food: 1
-    desc: "+3 science, +1 food per city"
