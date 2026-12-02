@@ -36,6 +36,7 @@ var summary_label: Label
 var hint_label: Label
 var tooltip_panel: PanelContainer
 var tooltip_label: Label
+var tooltip_tech_name := ""
 var status_label: Label
 var save_button: Button
 var open_button: Button
@@ -119,9 +120,12 @@ func _build_ui() -> void:
 	top_bar.offset_top = 0
 	top_bar.offset_bottom = 56
 	top_bar.color = PANEL_BG
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_bar.mouse_entered.connect(_hide_tooltip)
 	ui_canvas.add_child(top_bar)
 	var top_edge := ColorRect.new()
+	top_edge.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_edge.mouse_entered.connect(_hide_tooltip)
 	top_edge.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top_edge.offset_top = 55
 	top_edge.offset_bottom = 57
@@ -145,6 +149,8 @@ func _build_ui() -> void:
 	tech_toolbar.offset_top = 56
 	tech_toolbar.offset_right = 10 + 150
 	tech_toolbar.offset_bottom = 56 + 110
+	tech_toolbar.mouse_filter = Control.MOUSE_FILTER_STOP
+	tech_toolbar.mouse_entered.connect(_on_toolbar_entered)
 	tech_toolbar.add_theme_constant_override("separation", 6)
 	ui_canvas.add_child(tech_toolbar)
 	tech_toggle_button = _make_button("Tech", 72, 38, PANEL_ALT, TEXT_MAIN)
@@ -180,6 +186,9 @@ func _build_ui() -> void:
 	current_tech_bar.show_percentage = false
 	_style_progress_gold(current_tech_bar)
 	current_tech_vbox.add_child(current_tech_bar)
+	current_tech_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	current_tech_panel.mouse_entered.connect(_on_current_tech_panel_entered)
+	current_tech_panel.mouse_exited.connect(_hide_tooltip)
 
 	top_left_label = Label.new()
 	top_left_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -200,6 +209,8 @@ func _build_ui() -> void:
 	open_save_buttons.offset_right = 372 + 160
 	open_save_buttons.offset_top = 9
 	open_save_buttons.offset_bottom = 47
+	open_save_buttons.mouse_filter = Control.MOUSE_FILTER_STOP
+	open_save_buttons.mouse_entered.connect(_hide_tooltip)
 	open_save_buttons.add_theme_constant_override("separation", 8)
 	ui_canvas.add_child(open_save_buttons)
 	save_button = _make_button("Save", 72, 38, PANEL_ALT, TEXT_MAIN)
@@ -223,11 +234,13 @@ func _build_ui() -> void:
 
 	# right buttons: top-right anchored HBox so they stay inside the screen
 	var top_right_buttons := HBoxContainer.new()
+	top_right_buttons.mouse_filter = Control.MOUSE_FILTER_STOP
 	top_right_buttons.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	top_right_buttons.offset_left = -538
 	top_right_buttons.offset_right = -8
 	top_right_buttons.offset_top = 9
 	top_right_buttons.offset_bottom = 47
+	top_right_buttons.mouse_entered.connect(_hide_tooltip)
 	top_right_buttons.add_theme_constant_override("separation", 8)
 	ui_canvas.add_child(top_right_buttons)
 
@@ -364,7 +377,8 @@ func _build_ui() -> void:
 	log_panel.offset_right = 350
 	log_panel.offset_top = -178
 	log_panel.offset_bottom = -8
-	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	log_panel.mouse_entered.connect(_hide_tooltip)
 	_add_panel_style(log_panel, 0.88)
 	ui_canvas.add_child(log_panel)
 	log_box = VBoxContainer.new()
@@ -376,6 +390,7 @@ func _build_ui() -> void:
 	tech_window = PanelContainer.new()
 	tech_window.visible = false
 	tech_window.mouse_filter = Control.MOUSE_FILTER_STOP
+	tech_window.mouse_entered.connect(_hide_tooltip)
 	tech_window.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	tech_window.anchor_right = 1.0
 	tech_window.anchor_bottom = 1.0
@@ -546,6 +561,7 @@ func _refresh_status() -> void:
 
 # -------------- hover tooltip --------------
 func _hide_tooltip() -> void:
+	tooltip_tech_name = ""
 	if tooltip_panel != null:
 		tooltip_panel.visible = false
 
@@ -557,6 +573,7 @@ func _on_tile_hovered(coords: Vector2i, screen_pos: Vector2) -> void:
 	if text == "":
 		_hide_tooltip()
 		return
+	tooltip_tech_name = ""
 	tooltip_label.text = text
 	tooltip_panel.visible = true
 	_position_tooltip(screen_pos)
@@ -895,6 +912,8 @@ func _refresh_current_tech_panel(player: Dictionary) -> void:
 	var tech = Data.tech(player.current_tech)
 	if Game.game_over or tech.is_empty():
 		current_tech_panel.visible = false
+		tooltip_tech_name = ""
+		_hide_tooltip()
 		return
 	current_tech_panel.visible = true
 	var stored: int = min(int(player.science_stored), int(tech.cost))
@@ -902,8 +921,44 @@ func _refresh_current_tech_panel(player: Dictionary) -> void:
 	current_tech_bar.min_value = 0
 	current_tech_bar.max_value = tech.cost
 	current_tech_bar.value = stored
+	if tooltip_tech_name == str(tech.name):
+		tooltip_label.text = _tech_benefit_text(tech)
+	else:
+		_hide_tooltip()
 
 # ---------------- callbacks ----------------
+func _on_toolbar_entered() -> void:
+	if tooltip_tech_name == "":
+		_hide_tooltip()
+
+func _on_current_tech_panel_entered() -> void:
+	var p := Game.current_player()
+	var tech = Data.tech(p.current_tech)
+	if tech.is_empty():
+		_hide_tooltip()
+		return
+	tooltip_tech_name = str(tech.name)
+	_show_tech_benefits_tooltip(tech)
+
+func _tech_benefit_text(tech: Dictionary) -> String:
+	var lines := ["[color=#ffd27a]%s[/color]" % tech.name]
+	var desc := String(tech.get("desc", ""))
+	if desc != "":
+		lines.append(desc)
+	return "\n".join(lines)
+
+func _show_tech_benefits_tooltip(tech: Dictionary) -> void:
+	tooltip_label.text = _tech_benefit_text(tech)
+	tooltip_panel.visible = true
+	_position_tooltip_below(current_tech_panel.get_global_rect())
+
+func _position_tooltip_below(rect: Rect2) -> void:
+	var vp := get_viewport_rect().size
+	var sz := tooltip_panel.get_combined_minimum_size()
+	var x: float = clamp(rect.position.x, 8.0, max(8.0, vp.x - sz.x - 8.0))
+	var y: float = clamp(rect.position.y + rect.size.y + 6.0, 8.0, max(8.0, vp.y - sz.y - 8.0))
+	tooltip_panel.position = Vector2(x, y)
+
 func _on_state_changed() -> void:
 	_refresh_all()
 
