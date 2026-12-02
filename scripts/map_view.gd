@@ -5,6 +5,7 @@ const HexUtil = preload("res://scripts/hex.gd")
 
 signal tile_clicked(coords: Vector2i)
 signal tile_hovered(coords: Vector2i, screen_pos: Vector2)
+signal hover_cleared()
 
 var zoom := 1.0
 var cam_pan := Vector2.ZERO
@@ -89,10 +90,12 @@ func _apply_zoom(new_zoom: float, center: Vector2) -> void:
 
 func _emit_hover(screen_pos: Vector2) -> void:
 	if Game.tiles.is_empty():
+		hover_cleared.emit()
 		return
 	var world_pos := screen_to_world(screen_pos)
 	var hover := HexUtil.pixel_to_hex(world_pos, Data.config.hex_size)
 	if not Game.tiles.has(hover):
+		hover_cleared.emit()
 		return
 	tile_hovered.emit(hover, screen_pos)
 

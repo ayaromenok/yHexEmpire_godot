@@ -52,6 +52,7 @@ func _ready() -> void:
 	Game.init_game()
 	map_view._fit_to_screen()
 	map_view.tile_hovered.connect(_on_tile_hovered)
+	map_view.hover_cleared.connect(_hide_tooltip)
 	Game.state_changed.connect(_on_state_changed)
 	_refresh_all()
 
