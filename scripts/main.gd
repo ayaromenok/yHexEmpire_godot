@@ -12,6 +12,7 @@ const GOOD := Color(0.35, 0.80, 0.42)
 const BAD := Color(0.90, 0.32, 0.28)
 
 const MapView = preload("res://scripts/map_view.gd")
+const TechGraph = preload("res://scripts/tech_graph.gd")
 var map_view: MapView
 var ui_canvas: Control
 var exit_button: Button
@@ -21,7 +22,12 @@ var end_turn_button: Button
 var founding_button: Button
 var restart_button: Button
 var selected_box: VBoxContainer
-var tech_box: VBoxContainer
+var tech_toggle_button: Button
+var tech_window: PanelContainer
+var tech_graph: TechGraph
+var current_tech_panel: PanelContainer
+var current_tech_label: Label
+var current_tech_bar: ProgressBar
 var log_box: VBoxContainer
 var overlay: ColorRect
 var overlay_label: Label
@@ -131,6 +137,49 @@ func _build_ui() -> void:
 	exit_button.offset_bottom = 47
 	exit_button.pressed.connect(_on_exit_pressed)
 	ui_canvas.add_child(exit_button)
+
+	# floating toolbar under the Exit button
+	var tech_toolbar := VBoxContainer.new()
+	tech_toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	tech_toolbar.offset_left = 10
+	tech_toolbar.offset_top = 56
+	tech_toolbar.offset_right = 10 + 150
+	tech_toolbar.offset_bottom = 56 + 110
+	tech_toolbar.add_theme_constant_override("separation", 6)
+	ui_canvas.add_child(tech_toolbar)
+	tech_toggle_button = _make_button("Tech", 72, 38, PANEL_ALT, TEXT_MAIN)
+	tech_toggle_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	tech_toggle_button.pressed.connect(_on_tech_toggle_pressed)
+	tech_toolbar.add_child(tech_toggle_button)
+
+	# current-technology status card
+	current_tech_panel = PanelContainer.new()
+	current_tech_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var current_tech_style := StyleBoxFlat.new()
+	current_tech_style.bg_color = PANEL_BG
+	current_tech_style.border_color = PANEL_EDGE
+	current_tech_style.set_border_width_all(1)
+	current_tech_style.set_corner_radius_all(8)
+	current_tech_style.set_content_margin_all(8)
+	current_tech_panel.add_theme_stylebox_override("panel", current_tech_style)
+	tech_toolbar.add_child(current_tech_panel)
+	var current_tech_vbox := VBoxContainer.new()
+	current_tech_vbox.add_theme_constant_override("separation", 4)
+	current_tech_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	current_tech_panel.add_child(current_tech_vbox)
+	current_tech_label = Label.new()
+	current_tech_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	current_tech_label.add_theme_font_size_override("font_size", 12)
+	current_tech_label.add_theme_color_override("font_color", GOLD)
+	current_tech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	current_tech_vbox.add_child(current_tech_label)
+	current_tech_bar = ProgressBar.new()
+	current_tech_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	current_tech_bar.custom_minimum_size = Vector2(0, 8)
+	current_tech_bar.min_value = 0
+	current_tech_bar.show_percentage = false
+	_style_progress_gold(current_tech_bar)
+	current_tech_vbox.add_child(current_tech_bar)
 
 	top_left_label = Label.new()
 	top_left_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -254,13 +303,6 @@ func _build_ui() -> void:
 	sidebar_vbox.add_child(selected_box)
 
 	_add_separator(sidebar_vbox)
-	# techs
-	_add_text_box(sidebar_vbox, "TECHNOLOGY", 12, TEXT_DIM)
-	tech_box = VBoxContainer.new()
-	tech_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tech_box.add_theme_constant_override("separation", 4)
-	sidebar_vbox.add_child(tech_box)
-
 	hint_label = Label.new()
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -329,6 +371,54 @@ func _build_ui() -> void:
 	log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_box.add_theme_constant_override("separation", 2)
 	log_panel.add_child(log_box)
+
+	# ---------- technology window (floating, hidden by default) ----------
+	tech_window = PanelContainer.new()
+	tech_window.visible = false
+	tech_window.mouse_filter = Control.MOUSE_FILTER_STOP
+	tech_window.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	tech_window.anchor_right = 1.0
+	tech_window.anchor_bottom = 1.0
+	tech_window.offset_left = 8
+	tech_window.offset_right = -412
+	tech_window.offset_top = 100
+	tech_window.offset_bottom = -64
+	tech_window.custom_minimum_size = Vector2(680, 460)
+	var tech_window_style := StyleBoxFlat.new()
+	tech_window_style.bg_color = PANEL_BG
+	tech_window_style.border_color = PANEL_EDGE
+	tech_window_style.set_border_width_all(1)
+	tech_window_style.set_corner_radius_all(8)
+	tech_window_style.set_content_margin_all(10)
+	tech_window.add_theme_stylebox_override("panel", tech_window_style)
+	var tech_window_vbox := VBoxContainer.new()
+	tech_window_vbox.add_theme_constant_override("separation", 0)
+	tech_window_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_window.add_child(tech_window_vbox)
+	var tech_header := HBoxContainer.new()
+	tech_header.custom_minimum_size = Vector2(0, 42)
+	tech_header.add_theme_constant_override("separation", 8)
+	tech_window_vbox.add_child(tech_header)
+	var tech_header_label := Label.new()
+	tech_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_header_label.add_theme_font_size_override("font_size", 12)
+	tech_header_label.add_theme_color_override("font_color", TEXT_DIM)
+	tech_header_label.text = "TECHNOLOGY"
+	tech_header_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tech_header.add_child(tech_header_label)
+	var tech_close_button := _make_button("✕", 28, 28, PANEL_ALT, TEXT_DIM)
+	tech_close_button.pressed.connect(_on_tech_window_closed)
+	tech_header.add_child(tech_close_button)
+	var tech_scroll := ScrollContainer.new()
+	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tech_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	tech_window_vbox.add_child(tech_scroll)
+	tech_graph = TechGraph.new()
+	tech_graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tech_scroll.add_child(tech_graph)
+	tech_graph.research_requested.connect(_on_tech_pressed)
+	ui_canvas.add_child(tech_window)
 
 	# ---------- overlay ----------
 	overlay = ColorRect.new()
@@ -437,55 +527,6 @@ func _make_button(text: String, w: int, h: int, bg: Color, fg: Color) -> Button:
 	b.add_theme_color_override("font_disabled_color", TEXT_DIM)
 	return b
 
-func _add_selectable_tech_row(parent: VBoxContainer, tech: Dictionary, status: String, pct: float) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var name_label := Label.new()
-	name_label.add_theme_font_size_override("font_size", 13)
-	name_label.add_theme_color_override("font_color", TEXT_MAIN)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.text = tech.name
-	row.add_child(name_label)
-	var status_label := Label.new()
-	status_label.add_theme_font_size_override("font_size", 11)
-	if status == "researched":
-		status_label.text = "✓"
-		status_label.add_theme_color_override("font_color", GOOD)
-	elif status == "researching":
-		status_label.text = "%d / %d" % [Game.current_player().science_stored, tech.cost]
-		status_label.add_theme_color_override("font_color", GOLD)
-	elif status == "available":
-		status_label.text = "%d ⚙" % tech.cost
-		status_label.add_theme_color_override("font_color", TEXT_DIM)
-	else:
-		status_label.text = "locked"
-		status_label.add_theme_color_override("font_color", TEXT_DIM)
-	row.add_child(status_label)
-	parent.add_child(row)
-	if status == "researching":
-		var bar := ProgressBar.new()
-		bar.min_value = 0
-		bar.max_value = tech.cost
-		bar.value = min(Game.current_player().science_stored, tech.cost)
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 10)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_progress(bar)
-		parent.add_child(bar)
-
-
-func _style_progress(bar: ProgressBar) -> void:
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.14, 0.18)
-	bg.set_corner_radius_all(5)
-	bg.set_content_margin_all(1)
-	bar.add_theme_stylebox_override("background", bg)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = GOLD
-	fg.set_corner_radius_all(5)
-	bar.add_theme_stylebox_override("fill", fg)
-
 # ---------------- selection drawing ----------------
 func _refresh_all() -> void:
 	_refresh_top()
@@ -574,14 +615,13 @@ func _refresh_summary() -> void:
 	var cities_count = p.cities.size()
 	var unit_count = p.units.size()
 	var techs = p.techs.size()
-	summary_label.text = "%s\nBank: %d  •  Pop: %d\nUnits: %d  •  Cities: %d\nScience: %d / %d  •  Culture: %d\nTechs: %d / %d" % [
+	summary_label.text = "%s\nBank: %d  •  Pop: %d\nUnits: %d  •  Cities: %d\nScience: +%d/turn  •  Culture: %d\nTechs: %d / %d" % [
 		p.name,
 		p.prod_bank,
 		_player_pop(p),
 		unit_count,
 		cities_count,
-		p.science_stored,
-		Game.current_tech_dict(p).cost if not Game.current_tech_dict(p).is_empty() else 0,
+		Game.science_per_turn(p),
 		p.culture,
 		techs,
 		Data.techs.size()
@@ -819,6 +859,17 @@ func _build_tile_panel(sel: Dictionary) -> void:
 		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		selected_box.add_child(hint)
 
+func _style_progress_gold(bar: ProgressBar) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.14, 0.18)
+	bg.set_corner_radius_all(4)
+	bg.set_content_margin_all(1)
+	bar.add_theme_stylebox_override("background", bg)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = GOLD
+	fg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fg)
+
 func _style_progress_green(bar: ProgressBar) -> void:
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.10, 0.11, 0.14)
@@ -831,28 +882,26 @@ func _style_progress_green(bar: ProgressBar) -> void:
 
 # ---------------- techs ----------------
 func _refresh_techs() -> void:
-	_clear_children(tech_box)
-	var p := Game.current_player()
-	for tech in Data.techs:
-		var status := "locked"
-		var avail = Game.available_techs(p)
-		var in_avail := false
-		for t in avail:
-			if t.name == tech.name:
-				in_avail = true
-				break
-		if p.techs.has(tech.name):
-			status = "researched"
-		elif p.current_tech == tech.name:
-			status = "researching"
-		elif in_avail:
-			status = "available"
-		_add_selectable_tech_row(tech_box, tech, status, 0.0)
-		if status == "available":
-			var select_btn := _make_button("Research", 320, 26, GOLD, Color(0.10, 0.07, 0.03))
-			var tech_name = tech.name
-			select_btn.pressed.connect(func(): _on_tech_pressed(tech_name))
-			tech_box.add_child(select_btn)
+	if tech_graph == null:
+		return
+	var player := Game.current_player()
+	tech_graph.refresh(Data.techs, player)
+	_refresh_tech_toggle()
+	_refresh_current_tech_panel(player)
+
+func _refresh_current_tech_panel(player: Dictionary) -> void:
+	if current_tech_panel == null:
+		return
+	var tech = Data.tech(player.current_tech)
+	if Game.game_over or tech.is_empty():
+		current_tech_panel.visible = false
+		return
+	current_tech_panel.visible = true
+	var stored: int = min(int(player.science_stored), int(tech.cost))
+	current_tech_label.text = "%s  %d/%d" % [tech.name, stored, tech.cost]
+	current_tech_bar.min_value = 0
+	current_tech_bar.max_value = tech.cost
+	current_tech_bar.value = stored
 
 # ---------------- callbacks ----------------
 func _on_state_changed() -> void:
@@ -961,6 +1010,24 @@ func _on_tech_pressed(tech_name: String) -> void:
 	if found:
 		p.current_tech = tech_name
 		Game.state_changed.emit()
+
+func _on_tech_toggle_pressed() -> void:
+	tech_window.visible = not tech_window.visible
+	_refresh_tech_toggle()
+
+func _on_tech_window_closed() -> void:
+	tech_window.visible = false
+	_refresh_tech_toggle()
+
+func _refresh_tech_toggle() -> void:
+	if tech_toggle_button == null or tech_window == null:
+		return
+	var open := tech_window.visible
+	tech_toggle_button.text = "Tech ✕" if open else "Tech"
+	tech_toggle_button.add_theme_color_override("font_color", Color(0.10, 0.07, 0.03) if open else TEXT_MAIN)
+	var normal_style := StyleBoxFlat.new()
+	normal_style.bg_color = GOLD if open else PANEL_ALT
+	tech_toggle_button.add_theme_stylebox_override("normal", normal_style)
 
 func _on_save_pressed() -> void:
 	if Game.ui_locked:

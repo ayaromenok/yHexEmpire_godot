@@ -379,6 +379,12 @@ func city_yields(player: Dictionary, city: Dictionary) -> Dictionary:
 	var science: int = tech_bonus(player, "science") + 1 + floori(float(pop) / 2.0)
 	return {"food": food, "prod": prod, "culture": culture, "science": science}
 
+func science_per_turn(player: Dictionary) -> int:
+	var total := 0
+	for c in player.cities:
+		total += city_yields(player, c).science
+	return total
+
 func city_food_need(city: Dictionary) -> int:
 	return 8 + 6 * city.pop
 
